@@ -1,8 +1,10 @@
+require('dotenv').config();
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
 const express = require('express');
 const bcrypt = require('bcryptjs');
+const { createRemoteJWKSet, jwtVerify } = require('jose');
 
 const app = express();
 const PORT = process.env.PORT || 5500;
@@ -97,6 +99,112 @@ app.post('/api/auth/logout', (req, res) => {
   if (id) sessions.delete(id);
   res.setHeader('Set-Cookie', `${cookieName}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0`);
   res.json({ ok: true });
+});
+
+const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || '';
+const GOOGLE_CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET || '';
+const GOOGLE_REDIRECT_URI = process.env.GOOGLE_REDIRECT_URI || `http://localhost:${PORT}/api/auth/google/callback`;
+const googleJwks = createRemoteJWKSet(new URL('https://www.googleapis.com/oauth2/v3/certs'));
+const oauthTransactions = new Map();
+
+function base64Url(buffer) {
+  return buffer.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
+}
+
+function sha256(value) {
+  return crypto.createHash('sha256').update(value).digest();
+}
+
+app.get('/api/auth/google', (req, res) => {
+  if (!GOOGLE_CLIENT_ID || !GOOGLE_CLIENT_SECRET) {
+    return res.status(503).send('Google OAuth sozlanmagan. GOOGLE_CLIENT_ID va GOOGLE_CLIENT_SECRET ni belgilang.');
+  }
+
+  const state = base64Url(crypto.randomBytes(32));
+  const nonce = base64Url(crypto.randomBytes(32));
+  const codeVerifier = base64Url(crypto.randomBytes(64));
+  const codeChallenge = base64Url(sha256(codeVerifier));
+
+  oauthTransactions.set(state, { nonce, codeVerifier, createdAt: Date.now() });
+  setTimeout(() => oauthTransactions.delete(state), 10 * 60 * 1000);
+
+  const params = new URLSearchParams({
+    client_id: GOOGLE_CLIENT_ID,
+    redirect_uri: GOOGLE_REDIRECT_URI,
+    response_type: 'code',
+    scope: 'openid email profile',
+    state,
+    nonce,
+    code_challenge: codeChallenge,
+    code_challenge_method: 'S256',
+    prompt: 'select_account'
+  });
+
+  res.redirect(`https://accounts.google.com/o/oauth2/v2/auth?${params}`);
+});
+
+app.get('/api/auth/google/callback', async (req, res) => {
+  try {
+    const { code, state, error } = req.query;
+    if (error) throw new Error(`Google xatosi: ${error}`);
+    if (!code || !state) throw new Error('OAuth javobida code yoki state yo‘q');
+
+    const transaction = oauthTransactions.get(String(state));
+    oauthTransactions.delete(String(state));
+    if (!transaction) throw new Error('OAuth state noto‘g‘ri yoki muddati tugagan');
+
+    const tokenResponse = await fetch('https://oauth2.googleapis.com/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        code: String(code),
+        client_id: GOOGLE_CLIENT_ID,
+        client_secret: GOOGLE_CLIENT_SECRET,
+        redirect_uri: GOOGLE_REDIRECT_URI,
+        grant_type: 'authorization_code',
+        code_verifier: transaction.codeVerifier
+      })
+    });
+
+    const tokens = await tokenResponse.json();
+    if (!tokenResponse.ok || !tokens.id_token) throw new Error(tokens.error_description || 'Google tokeni olinmadi');
+
+    const { payload } = await jwtVerify(tokens.id_token, googleJwks, {
+      issuer: ['https://accounts.google.com', 'accounts.google.com'],
+      audience: GOOGLE_CLIENT_ID
+    });
+
+    if (payload.nonce !== transaction.nonce) throw new Error('OAuth nonce tekshiruvi bajarilmadi');
+    if (payload.email_verified !== true) throw new Error('Google email tasdiqlanmagan');
+    if (!payload.sub || !payload.email) throw new Error('Google foydalanuvchi identifikatori olinmadi');
+
+    const users = readUsers();
+    let user = users.find(u => u.googleSub === payload.sub);
+    if (!user) {
+      user = users.find(u => u.login === String(payload.email).toLower().replace(/^@/, ''));
+    }
+
+    const login = String(payload.email).trim().toLower().replace(/^@/, '');
+    if (!user) {
+      user = {
+        id: crypto.randomUUID(),
+        name: String(payload.name || payload.email).trim(),
+        login,
+        googleSub: payload.sub,
+        role: 'mijoz',
+        createdAt: new Date().toISOString()
+      };
+      users.push(user);
+    } else if (!user.googleSub) {
+      user.googleSub = payload.sub;
+    }
+
+    writeUsers(users);
+    setSession(req, res, user);
+    res.redirect('/');
+  } catch (error) {
+    res.redirect(`/?auth_error=${encodeURIComponent(error.message)}`);
+  }
 });
 
 app.listen(PORT, () => console.log(`Taomix serveri ishga tushdi: http://localhost:${PORT}`));

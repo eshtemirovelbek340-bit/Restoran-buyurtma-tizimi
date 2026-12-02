@@ -126,3 +126,7 @@ document.querySelector('.profile .icon-button').onclick=async()=>{
 };
 
 fetch('/api/auth/me',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(data=>{if(data?.user)applyUser(data.user)}).catch(()=>{});
+document.querySelector('#googleLogin').onclick=()=>{window.location.assign('/api/auth/google')};
+
+const authErrorParam=new URLSearchParams(window.location.search).get('auth_error');
+if(authErrorParam){authError.textContent=authErrorParam;window.history.replaceState({},document.title,window.location.pathname)}

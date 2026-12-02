@@ -9,6 +9,8 @@
   },
   "dependencies": {
     "bcryptjs": "^3.0.2",
-    "express": "^5.1.0"
+    "express": "^5.1.0",
+    "jose": "^6.1.0",
+    "dotenv": "^16.6.1"
   }
 }
