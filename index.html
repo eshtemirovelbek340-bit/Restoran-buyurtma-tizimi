@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#ea580c">
+  <title>Taomix — Restoran boshqaruvi</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <aside class="sidebar" aria-label="Asosiy menyu">
+    <a class="brand" href="#" aria-label="Taomix bosh sahifa">
+      <span class="brand-mark">T</span>
+      <span>Taomix</span>
+    </a>
+
+    <nav class="role-nav">
+      <p class="nav-title">ROL TANLANG</p>
+      <button class="role-button active" data-role="mijoz"><span>🍽️</span><b>Mijoz</b></button>
+      <button class="role-button" data-role="ofitsiant"><span>🛎️</span><b>Ofitsiant</b></button>
+      <button class="role-button" data-role="oshpaz"><span>👨‍🍳</span><b>Oshpaz</b></button>
+      <button class="role-button" data-role="menejer"><span>📊</span><b>Menejer</b></button>
+    </nav>
+
+    <div class="profile">
+      <div class="avatar" id="profileAvatar">AM</div>
+      <div><strong id="profileName">Aziz M.</strong><small id="profileRole">Mijoz</small></div>
+      <button class="icon-button" aria-label="Profil">•••</button>
+    </div>
+  </aside>
+
+  <main>
+    <header class="topbar">
+      <button class="menu-toggle" id="menuToggle" aria-label="Menyuni ochish">☰</button>
+      <div class="greeting">
+        <p id="todayDate">2-dekabr, 2026</p>
+        <h1 id="pageTitle">Xush kelibsiz, Aziz! 👋</h1>
+      </div>
+      <div class="top-actions">
+        <label class="search">
+          <span>⌕</span>
+          <input id="globalSearch" type="search" placeholder="Taom yoki buyurtmani izlash">
+        </label>
+        <button class="icon-button notification" aria-label="Bildirishnomalar">🔔<span></span></button>
+        <button class="cart-button" id="openCart"><span>🛒</span><b id="cartCount">0</b></button>
+      </div>
+    </header>
+
+    <div id="app" class="content"></div>
+  </main>
+
+  <div class="overlay" id="overlay"></div>
+  <aside class="cart-drawer" id="cartDrawer" aria-label="Buyurtmalar savatchasi">
+    <div class="drawer-head"><div><p>Joriy buyurtma</p><h2>🛒 Savatcha</h2></div><button class="icon-button" id="closeCart" aria-label="Yopish">×</button></div>
+    <div id="cartItems" class="cart-items"></div>
+    <div class="cart-footer">
+      <div class="cart-total"><span>Jami:</span><strong id="cartTotal">0 so'm</strong></div>
+      <button class="primary-button" id="checkoutButton">Buyurtma berish</button>
+    </div>
+  </aside>
+
+  <div class="modal-backdrop" id="modalBackdrop">
+    <section class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <button class="modal-close" id="modalClose" aria-label="Yopish">×</button>
+      <div id="modalContent"></div>
+    </section>
+  </div>
+
+  <div class="toast" id="toast" role="status"></div>
+  <script src="app.js"></script>
+</body>
+</html>
