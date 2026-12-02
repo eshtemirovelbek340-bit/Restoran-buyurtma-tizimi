@@ -82,6 +82,8 @@
         <label>Login<input id="authLogin" autocomplete="username" required placeholder="login yoki email"></label>
         <label>Parol<input id="authPassword" type="password" autocomplete="current-password" required minlength="8" placeholder="Kamida 8 belgi"></label>
         <label id="roleField" hidden>Rol<select id="authRole"><option value="mijoz">Mijoz</option></select></label>
+        <button class="forgot-button" id="forgotPassword" type="button">Parolni unutdingizmi?</button>
+        <label id="totpField" hidden>6 xonali TOTP kodi<input id="authTotp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456"></label>
         <p class="auth-error" id="authError" role="alert"></p>
         <button class="primary-button" id="authSubmit" type="submit">Kirish</button>
         <div class="auth-divider"><span>yoki</span></div>

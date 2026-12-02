@@ -5,6 +5,9 @@ const crypto = require('crypto');
 const express = require('express');
 const bcrypt = require('bcryptjs');
 const { createRemoteJWKSet, jwtVerify } = require('jose');
+const { authenticator } = require('otplib');
+const QRCode = require('qrcode');
+const nodemailer = require('nodemailer');
 
 const app = express();
 const PORT = process.env.PORT || 5500;
@@ -83,9 +86,46 @@ app.post('/api/auth/register', async (req, res) => {
 app.post('/api/auth/login', async (req, res) => {
   const { login, password } = req.body;
   if (!login || !password) return res.status(400).json({ error: 'Login va parolni kiriting' });
-  const normalizedLogin = String(login).trim().toLower().replace(/^@/, '');
+
+  const normalizedLogin = normalizeLogin(login);
+  const limit = canAttempt(req, normalizedLogin);
+  if (!limit.allowed) {
+    res.setHeader('Retry-After', String(limit.retryAfter));
+    return res.status(429).json({ error: 'Juda ko‘p muvaffaqiyatsiz urinish. 15 daqiqadan keyin qayta urinib ko‘ring', retryAfter: limit.retryAfter });
+  }
+
   const user = readUsers().find(u => u.login === normalizedLogin);
-  if (!user || !(await bcrypt.compare(password, user.passwordHash))) return res.status(401).json({ error: 'Login yoki parol noto‘g‘ri' });
+  const passwordValid = user && user.passwordHash && await bcrypt.compare(password, user.passwordHash);
+  if (!passwordValid) {
+    recordFailedAttempt(req, normalizedLogin);
+    return res.status(401).json({ error: 'Login yoki parol noto‘g‘ri' });
+  }
+
+  clearAttempts(req, normalizedLogin);
+  if (user.totpEnabled) {
+    const pendingId = crypto.randomBytes(32).toString('hex');
+    totpSetupSessions.set(pendingId, { userId: user.id, createdAt: Date.now(), purpose: 'login' });
+    setTimeout(() => totpSetupSessions.delete(pendingId), 5 * 60 * 1000);
+    return res.json({ requiresTotp: true, pendingId });
+  }
+  setSession(req, res, user);
+  res.json({ user: { id: user.id, name: user.name, login: user.login, role: user.role } });
+});
+
+app.post('/api/auth/login/totp', (req, res) => {
+  const { pendingId, code } = req.body;
+  const pending = pendingId && totpSetupSessions.get(pendingId);
+  if (!pending || pending.purpose !== 'login' || Date.now() - pending.createdAt > 5 * 60 * 1000) {
+    if (pendingId) totpSetupSessions.delete(pendingId);
+    return res.status(400).json({ error: '2FA sessiya muddati tugagan yoki noto‘g‘ri' });
+  }
+
+  const user = readUsers().find(u => u.id === pending.userId);
+  if (!user?.totpEnabled || !authenticator.check(String(code || '').replace(/\s/g, ''), user.totpSecret)) {
+    return res.status(401).json({ error: 'TOTP kodi noto‘g‘ri' });
+  }
+
+  totpSetupSessions.delete(pendingId);
   setSession(req, res, user);
   res.json({ user: { id: user.id, name: user.name, login: user.login, role: user.role } });
 });
@@ -200,11 +240,161 @@ app.get('/api/auth/google/callback', async (req, res) => {
     }
 
     writeUsers(users);
+    if (user.totpEnabled) {
+      const pendingId = crypto.randomBytes(32).toString('hex');
+      totpSetupSessions.set(pendingId, { userId: user.id, createdAt: Date.now(), purpose: 'login' });
+      setTimeout(() => totpSetupSessions.delete(pendingId), 5 * 60 * 1000);
+      return res.redirect(`/?totp_required=${encodeURIComponent(pendingId)}`);
+    }
     setSession(req, res, user);
     res.redirect('/');
   } catch (error) {
     res.redirect(`/?auth_error=${encodeURIComponent(error.message)}`);
   }
+});
+
+const loginAttempts = new Map();
+const totpSetupSessions = new Map();
+const resetTokens = new Map();
+const MAX_LOGIN_ATTEMPTS = 5;
+const LOCK_MS = 15 * 60 * 1000;
+
+function getClientIp(req) {
+  return (req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'unknown').toString().split(',')[0].trim();
+}
+
+function attemptKey(req, login) {
+  return `${getClientIp(req)}:${String(login || '').trim().toLower()}`;
+}
+
+function canAttempt(req, login) {
+  const key = attemptKey(req, login);
+  const record = loginAttempts.get(key);
+  if (!record) return { allowed: true };
+  if (record.until > Date.now()) return { allowed: false, retryAfter: Math.ceil((record.until - Date.now()) / 1000) };
+  loginAttempts.delete(key);
+  return { allowed: true };
+}
+
+function recordFailedAttempt(req, login) {
+  const key = attemptKey(req, login);
+  const record = loginAttempts.get(key) || { count: 0, until: 0 };
+  record.count += 1;
+  if (record.count >= MAX_LOGIN_ATTEMPTS) record.until = Date.now() + LOCK_MS;
+  loginAttempts.set(key, record);
+  return record;
+}
+
+function clearAttempts(req, login) {
+  loginAttempts.delete(attemptKey(req, login));
+}
+
+function normalizeLogin(login) {
+  return String(login).trim().toLower().replace(/^@/, '');
+}
+
+function sha256Text(value) {
+  return crypto.createHash('sha256').update(value).digest('hex');
+}
+
+app.post('/api/auth/2fa/setup', requireAuth, async (req, res) => {
+  if (req.user.totpEnabled) return res.status(400).json({ error: 'TOTP allaqachon yoqilgan' });
+  const secret = authenticator.generateSecret();
+  const setupId = crypto.randomBytes(32).toString('hex');
+  totpSetupSessions.set(setupId, { userId: req.user.id, secret, createdAt: Date.now(), purpose: 'setup' });
+  setTimeout(() => totpSetupSessions.delete(setupId), 10 * 60 * 1000);
+
+  const issuer = 'Taomix';
+  const otpauth = authenticator.keyuri(req.user.login, issuer, secret);
+  const qrDataUrl = await QRCode.toDataURL(otpauth);
+  res.json({ setupId, qrDataUrl, secret });
+});
+
+app.post('/api/auth/2fa/verify', requireAuth, (req, res) => {
+  const { setupId, code } = req.body;
+  const setup = setupId && totpSetupSessions.get(setupId);
+  if (!setup || setup.purpose !== 'setup' || setup.userId !== req.user.id || Date.now() - setup.createdAt > 10 * 60 * 1000) {
+    return res.status(400).json({ error: '2FA sozlash sessiyasi noto‘g‘ri yoki muddati tugagan' });
+  }
+  if (!authenticator.check(String(code || '').replace(/\s/g, ''), setup.secret)) {
+    return res.status(401).json({ error: 'TOTP kodi noto‘g‘ri' });
+  }
+
+  const users = readUsers();
+  const user = users.find(u => u.id === req.user.id);
+  user.totpSecret = setup.secret;
+  user.totpEnabled = true;
+  writeUsers(users);
+  totpSetupSessions.delete(setupId);
+  res.json({ ok: true, message: 'TOTP 2FA yoqildi' });
+});
+
+app.post('/api/auth/2fa/disable', requireAuth, async (req, res) => {
+  const { password } = req.body;
+  if (!password || !req.user.passwordHash || !(await bcrypt.compare(password, req.user.passwordHash))) {
+    return res.status(401).json({ error: 'Parol noto‘g‘ri' });
+  }
+  const users = readUsers();
+  const user = users.find(u => u.id === req.user.id);
+  if (user) {
+    delete user.totpSecret;
+    delete user.totpEnabled;
+    writeUsers(users);
+  }
+  res.json({ ok: true, message: 'TOTP 2FA o‘chirildi' });
+});
+
+app.post('/api/auth/password/forgot', async (req, res) => {
+  const login = normalizeLogin(req.body.login);
+  const user = login ? readUsers().find(u => u.login === login) : null;
+
+  if (user) {
+    const rawToken = base64Url(crypto.randomBytes(32));
+    resetTokens.set(sha256Text(rawToken), { userId: user.id, expiresAt: Date.now() + 30 * 60 * 1000 });
+
+    const resetUrl = `${req.protocol}://${req.get('host')}/?reset_token=${encodeURIComponent(rawToken)}`;
+    const smtpHost = process.env.SMTP_HOST;
+    if (smtpHost && process.env.SMTP_USER && process.env.SMTP_PASS) {
+      const transporter = nodemailer.createTransport({
+        host: smtpHost,
+        port: Number(process.env.SMTP_PORT || 587),
+        secure: process.env.SMTP_SECURE === 'true',
+        auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS }
+      });
+      await transporter.sendMail({
+        from: process.env.SMTP_FROM || process.env.SMTP_USER,
+        to: user.login,
+        subject: 'Taomix — parolni tiklash',
+        text: `Parolni tiklash havolasi: ${resetUrl}\nHavola 30 daqiqadan keyin amal qilmaydi.`
+      }).catch(() => {});
+    }
+  }
+
+  res.json({ ok: true, message: 'Agar hisob mavjud bo‘lsa, tiklash ko‘rsatmalari yuborildi' });
+});
+
+app.post('/api/auth/password/reset', async (req, res) => {
+  const { token, password } = req.body;
+  if (!token || !passwordPolicy(password)) return res.status(400).json({ error: 'Yangi parol siyosatga mos emas' });
+
+  const record = resetTokens.get(sha256Text(token));
+  resetTokens.delete(sha256Text(token));
+  if (!record || record.expiresAt < Date.now()) return res.status(400).json({ error: 'Tiklash havolasi noto‘g‘ri yoki muddati tugagan' });
+
+  const users = readUsers();
+  const user = users.find(u => u.id === record.userId);
+  if (!user) return res.status(400).json({ error: 'Foydalanuvchi topilmadi' });
+
+  user.passwordHash = await bcrypt.hash(password, 12);
+  delete user.totpSecret;
+  delete user.totpEnabled;
+  writeUsers(users);
+
+  for (const [sessionId, session] of sessions.entries()) {
+    if (session.userId === user.id) sessions.delete(sessionId);
+  }
+
+  res.json({ ok: true, message: 'Parol muvaffaqiyatli yangilandi' });
 });
 
 app.listen(PORT, () => console.log(`Taomix serveri ishga tushdi: http://localhost:${PORT}`));

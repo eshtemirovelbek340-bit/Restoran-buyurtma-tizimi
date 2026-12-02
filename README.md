@@ -45,6 +45,28 @@ npm start
 
 > Xavfsizlik uchun Client Secret faqat serverda saqlansin. Brauzerga yuborilmashi, Gitga qo‘shilmasligi va productionda HTTPS redirect ishlatilishi kerak.
 
+## A5: Brute-force, TOTP 2FA va parol tiklash
+
+- Login urinishlari IP + login bo‘yicha sanaladi.
+- 5 ta xato urinishdan keyin hisob/login 15 daqiqaga vaqtinchalik bloklanadi.
+- TOTP 2FA autentifikator ilovasi orqali QR kod bilan yoqiladi.
+- TOTP kodi loginning ikkinchi bosqichi sifatida 5 daqiqalik pending sessiyada tekshiriladi.
+- Parol tiklash havolasi tasodifiy 32 baytli token bo‘lib, faqat SHA-256 xesh holida saqlanadi.
+- Tiklash havolasi 30 daqiqa amal qiladi va bir martalik ishlatiladi.
+- Parol yangilangach barcha sessiyalar bekor qilinadi va 2FA qayta sozlash talab qilinadi.
+- Hisobni topish/yo‘qligi sizdirilmasligi uchun tiklash javobi umumiydir.
+
+SMTP sozlamalari `.env`da belgilanadi:
+
+```dotenv
+SMTP_HOST=smtp.example.com
+SMTP_PORT=587
+SMTP_SECURE=false
+SMTP_USER=account@example.com
+SMTP_PASS=app-password
+SMTP_FROM=Taomix <noreply@example.com>
+```
+
 ## Ishga tushirish
 
 Node.js o'rnatilgandan keyin:

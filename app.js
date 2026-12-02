@@ -97,10 +97,34 @@ function applyUser(user){
  render();
 }
 
-document.querySelector('#loginTab').onclick=()=>setAuthMode('login');
-document.querySelector('#registerTab').onclick=()=>setAuthMode('register');
+let pendingTotpId=null;
+
+function resetTotpUi(){
+ pendingTotpId=null;
+ document.querySelector('#totpField').hidden=true;
+ document.querySelector('#authTotp').value='';
+ document.querySelector('#authPassword').disabled=false;
+ document.querySelector('#authSubmit').textContent=authMode==='login'?'Kirish':'Ro‘yhatdan o‘tish';
+ delete document.querySelector('#authSubmit').dataset.totp;
+}
+
+const oldSetAuthMode=setAuthMode;
+setAuthMode=function(mode){oldSetAuthMode(mode);resetTotpUi();};
+
 document.querySelector('#authForm').onsubmit=async e=>{
  e.preventDefault();authError.textContent='';
+
+ if(document.querySelector('#authSubmit').dataset.totp==='true'){
+  const code=document.querySelector('#authTotp').value.trim();
+  try{
+   const response=await fetch('/api/auth/login/totp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pendingId:pendingTotpId,code})});
+   const data=await response.json();
+   if(!response.ok)throw new Error(data.error||'2FA tasdiqlanmadi');
+   resetTotpUi();applyUser(data.user);showToast('Xavfsiz kirildi');
+  }catch(error){authError.textContent=error.message}
+  return;
+ }
+
  const login=document.querySelector('#authLogin').value.trim();
  const password=document.querySelector('#authPassword').value;
  if(authMode==='register'){
@@ -108,25 +132,68 @@ document.querySelector('#authForm').onsubmit=async e=>{
   if(password.length<8||!/[A-Za-z]/.test(password)||!/\d/.test(password)){authError.textContent='Parol kamida 8 belgi, harf va raqamdan iborat bo‘lsin';return}
  }
  const body={login,password};
- if(authMode==='register')body.name=document.querySelector('#authName').value.trim(),body.role=document.querySelector('#authRole').value;
+ if(authMode==='register')body.name=document.querySelector('#authName').value.trim(),body.role='mijoz';
+
  try{
-  const response=await fetch(`/api/auth/${authMode==='login'?'login':'register'}`,{method:'POST',headers:{'Content-Type':'application/json','Cache-Control':'no-store'},body:JSON.stringify(body)});
+  const endpoint=authMode==='login'?'login':'register';
+  const response=await fetch(`/api/auth/${endpoint}`,{method:'POST',headers:{'Content-Type':'application/json','Cache-Control':'no-store'},body:JSON.stringify(body)});
   const data=await response.json();
   if(!response.ok)throw new Error(data.error||'Xatolik yuz berdi');
+  if(data.requiresTotp){
+   pendingTotpId=data.pendingId;
+   document.querySelector('#totpField').hidden=false;
+   document.querySelector('#authPassword').disabled=true;
+   document.querySelector('#authSubmit').textContent='2FA kodini tasdiqlash';
+   document.querySelector('#authSubmit').dataset.totp='true';
+   document.querySelector('#authTotp').focus();
+   return;
+  }
   applyUser(data.user);showToast(authMode==='login'?'Xush kelibsiz!':'Hisob muvaffaqiyatli yaratildi');
  }catch(error){authError.textContent=error.message}
 };
 
-document.querySelector('.profile .icon-button').onclick=async()=>{
- await fetch('/api/auth/logout',{method:'POST'}).catch(()=>{});
- window.authUser=null;
- authScreen.classList.remove('hidden');
- setAuthMode('login');
- document.querySelector('#authPassword').value='';
+document.querySelector('#forgotPassword').onclick=async()=>{
+ const login=document.querySelector('#authLogin').value.trim();
+ if(!login){authError.textContent='Avval login yoki emailni kiriting';return}
+ try{
+  const response=await fetch('/api/auth/password/forgot',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({login})});
+  const data=await response.json();
+  authError.style.color='var(--green)';
+  authError.textContent=data.message;
+ }catch(error){authError.textContent='Xatolik yuz berdi'}
 };
 
-fetch('/api/auth/me',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(data=>{if(data?.user)applyUser(data.user)}).catch(()=>{});
-document.querySelector('#googleLogin').onclick=()=>{window.location.assign('/api/auth/google')};
-
-const authErrorParam=new URLSearchParams(window.location.search).get('auth_error');
-if(authErrorParam){authError.textContent=authErrorParam;window.history.replaceState({},document.title,window.location.pathname)}
+document.querySelector('.profile .icon-button').onclick=async()=>{
+ if(!window.authUser){return}
+ openModal(`<h2 id="modalTitle">Hisob xavfsizligi</h2><div class="form-grid"><p class="security-note">TOTP ilova yordamida vaqtga asoslangan bir martalik paroldan foydalaning.</p><button class="primary-button" id="setupTotp">TOTP 2FA sozlash</button><button class="category-chip" id="logoutButton" style="width:100%">Hisobdan chiqish</button></div>`);
+ document.querySelector('#setupTotp').onclick=async()=>{
+  const response=await fetch('/api/auth/2fa/setup',{method:'POST'});
+  const data=await response.json();
+  if(!response.ok){showToast(data.error);return}
+  openModal(`<h2 id="modalTitle">TOTP 2FA sozlash</h2><div class="qr-box"><img alt="TOTP QR kodi" src="${data.qrDataUrl}"><p class="totp-secret">${data.secret}</p></div><div class="form-grid"><label>Autentifikator ilovasidagi 6 xonali kod<input id="setupTotpCode" inputmode="numeric" maxlength="6"></label><button class="primary-button" id="verifyTotpSetup">Tasdiqlash</button></div>`);
+  document.querySelector('#verifyTotpSetup').onclick=async()=>{
+   const code=document.querySelector('#setupTotpCode').value.trim();
+   const verify=await fetch('/api/auth/2fa/verify',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({setupId:data.setupId,code})});
+   const result=await verify.json();
+   if(!verify.ok){showToast(result.error);return}
+   closeModal();showToast(result.message);
+  };
+ };
+ document.querySelector('#logoutButton').onclick=async()=>{
+  await fetch('/api/auth/logout',{method:'POST'});window.authUser=null;closeModal();authScreen.classList.remove('hidden');setAuthMode('login');
+ };
+};
+const totpRequiredParam=new URLSearchParams(window.location.search).get('totp_required');
+if(totpRequiredParam){pendingTotpId=totpRequiredParam;document.querySelector('#totpField').hidden=false;document.querySelector('#authPassword').disabled=true;document.querySelector('#authSubmit').textContent='2FA kodini tasdiqlash';document.querySelector('#authSubmit').dataset.totp='true';window.history.replaceState({},document.title,window.location.pathname)}
+const resetTokenParam=new URLSearchParams(window.location.search).get('reset_token');
+if(resetTokenParam){
+ window.history.replaceState({},document.title,window.location.pathname);
+ openModal(`<h2 id="modalTitle">Yangi parol o‘rnatish</h2><div class="form-grid"><label>Yangi parol<input id="newResetPassword" type="password" minlength="8" autocomplete="new-password"></label><button class="primary-button" id="confirmPasswordReset">Parolni yangilash</button></div>`);
+ document.querySelector('#confirmPasswordReset').onclick=async()=>{
+  const password=document.querySelector('#newResetPassword').value;
+  const response=await fetch('/api/auth/password/reset',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:resetTokenParam,password})});
+  const data=await response.json();
+  if(!response.ok){showToast(data.error);return}
+  closeModal();showToast(data.message);
+ };
+}
