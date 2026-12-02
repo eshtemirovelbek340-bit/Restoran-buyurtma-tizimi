@@ -58,9 +58,71 @@ function closeCart(){document.querySelector('#cartDrawer').classList.remove('ope
 function showToast(text){const t=document.querySelector('#toast');t.textContent=text;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2200)}
 function openModal(html){document.querySelector('#modalContent').innerHTML=html;document.querySelector('#modalBackdrop').classList.add('open')}
 function closeModal(){document.querySelector('#modalBackdrop').classList.remove('open')}
-document.querySelectorAll('.role-button').forEach(b=>b.onclick=()=>{document.querySelectorAll('.role-button').forEach(x=>x.classList.remove('active'));b.classList.add('active');currentRole=b.dataset.role;const names={mijoz:['Mijoz','Aziz M.','AM'],ofitsiant:['Ofitsiant','Dilshod A.','DA'],oshpaz:['Oshpaz','Jamshid O.','JO'],menejer:['Menejer','Madina S.','MS']};const n=names[currentRole];document.querySelector('#profileRole').textContent=n[0];document.querySelector('#profileName').textContent=n[1];document.querySelector('#profileAvatar').textContent=n[2];closeCart();render()});
+document.querySelectorAll('.role-button').forEach(b=>b.onclick=()=>{if(!window.authUser){showToast('Avval tizimga kiring');return}if(b.dataset.role!==window.authUser.role){showToast('Sizning rolingiz uchun bu bo‘lim mavjud emas');return}document.querySelectorAll('.role-button').forEach(x=>x.classList.remove('active'));b.classList.add('active');currentRole=b.dataset.role;closeCart();render()});
 document.querySelector('#openCart').onclick=openCart;document.querySelector('#closeCart').onclick=closeCart;document.querySelector('#overlay').onclick=closeCart;document.querySelector('#menuToggle').onclick=()=>document.querySelector('.sidebar').classList.toggle('open');document.querySelector('#modalClose').onclick=closeModal;document.querySelector('#modalBackdrop').onclick=e=>{if(e.target.id==='modalBackdrop')closeModal()};
 document.querySelector('#globalSearch').oninput=()=>render();
 document.querySelector('#checkoutButton').onclick=()=>{if(!cart.length){showToast('Savatcha bo\'sh');return}openModal(`<h2 id="modalTitle">Buyurtmani tasdiqlash</h2><div class="form-grid"><label>Stol raqami<select id="checkoutTable"><option>1-stol</option><option>2-stol</option><option selected>3-stol</option><option>4-stol</option><option>5-stol</option><option>6-stol</option></select></label><label>Izoh<textarea id="checkoutNote" rows="3" placeholder="Masalan: achchiq bo'lsin"></textarea></label><div class="cart-total"><span>To‘lov:</span><strong>${document.querySelector('#cartTotal').textContent}</strong></div><button class="primary-button" id="confirmOrder">Tasdiqlash</button></div>`);document.querySelector('#confirmOrder').onclick=()=>{const table=document.querySelector('#checkoutTable').value;const now=new Date();orders.unshift({id:'#'+(1005+orders.length),table,items:cart.map(i=>i.name+' ×'+i.qty).join(', '),total:cart.reduce((a,i)=>a+i.price*i.qty,0),status:'new',time:now.toLocaleTimeString('uz-UZ',{hour:'2-digit',minute:'2-digit'})});cart=[];save();updateCart();closeCart();closeModal();openModal(`<div class="order-success"><div class="success-icon">✓</div><h2>Buyurtma qabul qilindi!</h2><p>${table} uchun buyurtma oshxonaga yuborildi.</p><button class="primary-button" id="successClose">Davom etish</button></div>`);document.querySelector('#successClose').onclick=closeModal;render()}};
 const date=new Intl.DateTimeFormat('uz-UZ',{day:'numeric',month:'long',year:'numeric'}).format(new Date());document.querySelector('#todayDate').textContent=date.charAt(0).toUpperCase()+date.slice(1);
 render();
+// Autentifikatsiya (bcryptjs bcrypt bilan serverda parol hashlarini saqlaydi)
+let authMode='login';
+window.authUser=null;
+const authScreen=document.querySelector('#authScreen');
+const authTitle=document.querySelector('#authTitle');
+const authSubtitle=document.querySelector('#authSubtitle');
+const authError=document.querySelector('#authError');
+
+function setAuthMode(mode){
+ authMode=mode;
+ document.querySelector('#loginTab').classList.toggle('active',mode==='login');
+ document.querySelector('#registerTab').classList.toggle('active',mode==='register');
+ document.querySelector('#nameField').hidden=mode==='login';
+ document.querySelector('#roleField').hidden=mode==='login';
+ document.querySelector('#authPassword').autocomplete=mode==='login'?'current-password':'new-password';
+ authTitle.textContent=mode==='login'?'Tizimga kirish':'Yangi hisob yaratish';
+ authSubtitle.textContent=mode==='login'?'Hisobingiz bilan davom eting':'Restoran tizimiga qo‘shiling';
+ document.querySelector('#authSubmit').textContent=mode==='login'?'Kirish':'Ro‘yxatdan o‘tish';
+ authError.textContent='';
+}
+
+function initials(name){return name.trim().split(/\s+/).filter(Boolean).map(v=>v[0]).join('').slice(0,2).toUpperCase()}
+function applyUser(user){
+ window.authUser=user;
+ currentRole=user.role;
+ document.querySelectorAll('.role-button').forEach(b=>b.classList.toggle('active',b.dataset.role===user.role));
+ document.querySelector('#profileName').textContent=user.name;
+ document.querySelector('#profileRole').textContent={mijoz:'Mijoz',ofitsiant:'Ofitsiant',oshpaz:'Oshpaz',menejer:'Menejer'}[user.role];
+ document.querySelector('#profileAvatar').textContent=initials(user.name);
+ authScreen.classList.add('hidden');
+ render();
+}
+
+document.querySelector('#loginTab').onclick=()=>setAuthMode('login');
+document.querySelector('#registerTab').onclick=()=>setAuthMode('register');
+document.querySelector('#authForm').onsubmit=async e=>{
+ e.preventDefault();authError.textContent='';
+ const login=document.querySelector('#authLogin').value.trim();
+ const password=document.querySelector('#authPassword').value;
+ if(authMode==='register'){
+  if(!document.querySelector('#authName').value.trim()){authError.textContent='Ism va familiyani kiriting';return}
+  if(password.length<8||!/[A-Za-z]/.test(password)||!/\d/.test(password)){authError.textContent='Parol kamida 8 belgi, harf va raqamdan iborat bo‘lsin';return}
+ }
+ const body={login,password};
+ if(authMode==='register')body.name=document.querySelector('#authName').value.trim(),body.role=document.querySelector('#authRole').value;
+ try{
+  const response=await fetch(`/api/auth/${authMode==='login'?'login':'register'}`,{method:'POST',headers:{'Content-Type':'application/json','Cache-Control':'no-store'},body:JSON.stringify(body)});
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.error||'Xatolik yuz berdi');
+  applyUser(data.user);showToast(authMode==='login'?'Xush kelibsiz!':'Hisob muvaffaqiyatli yaratildi');
+ }catch(error){authError.textContent=error.message}
+};
+
+document.querySelector('.profile .icon-button').onclick=async()=>{
+ await fetch('/api/auth/logout',{method:'POST'}).catch(()=>{});
+ window.authUser=null;
+ authScreen.classList.remove('hidden');
+ setAuthMode('login');
+ document.querySelector('#authPassword').value='';
+};
+
+fetch('/api/auth/me',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(data=>{if(data?.user)applyUser(data.user)}).catch(()=>{});

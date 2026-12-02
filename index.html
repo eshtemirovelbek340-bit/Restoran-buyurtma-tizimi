@@ -67,6 +67,27 @@
   </div>
 
   <div class="toast" id="toast" role="status"></div>
+  
+  <div class="auth-screen" id="authScreen">
+    <section class="auth-card" aria-labelledby="authTitle">
+      <div class="auth-brand"><span class="brand-mark">T</span><div><strong>Taomix</strong><small>Xavfsiz restoran tizimi</small></div></div>
+      <h1 id="authTitle">Tizimga kirish</h1>
+      <p class="auth-subtitle" id="authSubtitle">Hisobingiz bilan davom eting</p>
+      <div class="auth-tabs" role="tablist">
+        <button class="active" id="loginTab" type="button">Kirish</button>
+        <button id="registerTab" type="button">Ro'yxatdan o'tish</button>
+      </div>
+      <form id="authForm" class="auth-form">
+        <label id="nameField" hidden>Ism va familiya<input id="authName" autocomplete="name" placeholder="Masalan: Aziz Mahmudov"></label>
+        <label>Login<input id="authLogin" autocomplete="username" required placeholder="login yoki email"></label>
+        <label>Parol<input id="authPassword" type="password" autocomplete="current-password" required minlength="8" placeholder="Kamida 8 belgi"></label>
+        <label id="roleField" hidden>Rol<select id="authRole"><option value="mijoz">Mijoz</option></select></label>
+        <p class="auth-error" id="authError" role="alert"></p>
+        <button class="primary-button" id="authSubmit" type="submit">Kirish</button>
+      </form>
+    </section>
+  </div>
+  
   <script src="app.js"></script>
 </body>
 </html>
