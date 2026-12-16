@@ -104,12 +104,15 @@ function resetTotpUi(){
  document.querySelector('#totpField').hidden=true;
  document.querySelector('#authTotp').value='';
  document.querySelector('#authPassword').disabled=false;
- document.querySelector('#authSubmit').textContent=authMode==='login'?'Kirish':'Ro‘yhatdan o‘tish';
+ document.querySelector('#authSubmit').textContent=authMode==='login'?'Kirish':'Ro‘yxatdan o‘tish';
  delete document.querySelector('#authSubmit').dataset.totp;
 }
 
 const oldSetAuthMode=setAuthMode;
 setAuthMode=function(mode){oldSetAuthMode(mode);resetTotpUi();};
+
+document.querySelector('#loginTab').onclick=()=>setAuthMode('login');
+document.querySelector('#registerTab').onclick=()=>setAuthMode('register');
 
 document.querySelector('#authForm').onsubmit=async e=>{
  e.preventDefault();authError.textContent='';
