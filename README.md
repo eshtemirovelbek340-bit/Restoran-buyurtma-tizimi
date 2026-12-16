@@ -26,6 +26,13 @@ Taomix — mijoz, ofitsiant, oshpaz va menejer rollari uchun responsive veb-ilov
 - Menejer o‘z roli yoki boshqa o‘zgaruvchan atributlarini o‘zini boshqarish so‘roviga orqali o‘zgartira olmaydi; server ham `PATCH /api/users/:userId/role` so‘rovida foydalanuvchi IDini joriy sessiyadagi ID bilan solishtiradi.
 - Rollarni berish va olish faqat menejerga ochiq; mijoz, ofitsiant yoki oshpaz bu API va UI paneliga kira olmaydi.
 
+## Xavfsizlik jurnali
+
+- Kirish, chiqish, barcha qurilmalardan chiqish, muvaffaqiyatsiz kirish urinishlari, rol o‘zgarishlari va ruxsat rad etilishlari serverda yoziladi.
+- Har bir yozuvda UTC vaqt belgisi, foydalanuvchi ID va login, mijo‘z IP manzili, amal turi, natija va qisqa tafsilot saqlanadi.
+- Xavfsizlik jurnalida `X-Forwarded-For` yoki mijoz yuborgan boshqa manzilga ishonilmaydi; IP `req.ip`/socket manzilidan olinadi.
+- Yozuvlar `data/audit.json` faylida saqlanadi, eng so‘nggi 2000 yozuv saqlanadi va menejer `/api/audit` orqali oxirgi 500 yozuvni ko‘radi.
+
 `O‘z hisobini himoyalash` barcha autentifikatsiyadan o‘tgan rollar uchun TOTP sozlash/o‘chirish, joriy qurilmadan chiqish va barcha qurilmalardan chiqishni anglatadi.
 
 ## Obyekt darajasidagi ruxsat (IDOR himoyasi)

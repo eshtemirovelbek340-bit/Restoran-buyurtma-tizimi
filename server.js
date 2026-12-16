@@ -14,12 +14,14 @@ const PORT = process.env.PORT || 5500;
 const DATA_DIR = path.join(__dirname, 'data');
 const USERS_FILE = path.join(DATA_DIR, 'users.json');
 const ORDERS_FILE = path.join(DATA_DIR, 'orders.json');
+const AUDIT_FILE = path.join(DATA_DIR, 'audit.json');
 
 if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR);
 if (!fs.existsSync(USERS_FILE)) fs.writeFileSync(USERS_FILE, '[]', 'utf8');
 if (!fs.existsSync(ORDERS_FILE)) {
   fs.writeFileSync(ORDERS_FILE, JSON.stringify(createInitialOrders(), null, 2), 'utf8');
 }
+if (!fs.existsSync(AUDIT_FILE)) fs.writeFileSync(AUDIT_FILE, '[]', 'utf8');
 
 app.disable('x-powered-by');
 app.use(express.json({ limit: '64kb' }));
@@ -29,6 +31,7 @@ const readUsers = () => JSON.parse(fs.readFileSync(USERS_FILE, 'utf8'));
 const writeUsers = users => fs.writeFileSync(USERS_FILE, JSON.stringify(users, null, 2), 'utf8');
 const readOrders = () => JSON.parse(fs.readFileSync(ORDERS_FILE, 'utf8'));
 const writeOrders = orders => fs.writeFileSync(ORDERS_FILE, JSON.stringify(orders, null, 2), 'utf8');
+const readAuditLog = () => JSON.parse(fs.readFileSync(AUDIT_FILE, 'utf8'));
 function createInitialOrders() {
   const now = new Date().toISOString();
   return [
@@ -116,14 +119,20 @@ function currentUser(req, res) {
 
 function requireAuth(req, res, next) {
   const user = currentUser(req, res);
-  if (!user) return res.status(401).json({ error: 'Avtorizatsiya talab qilinadi' });
+  if (!user) {
+    writeAuditLog(req, 'access_denied', 'rad_etildi', null, '401: avtorizatsiya talab qilinadi');
+    return res.status(401).json({ error: 'Avtorizatsiya talab qilinadi' });
+  }
   req.user = user;
   next();
 }
 
 function requireRole(...roles) {
   return (req, res, next) => {
-    if (!roles.includes(req.user.role)) return res.status(403).json({ error: 'Bu amal uchun huquqingiz yo‘q' });
+    if (!roles.includes(req.user.role)) {
+      writeAuditLog(req, 'access_denied', 'rad_etildi', req.user, `403: rol ${req.user.role} uchun ruxsat yo‘q`);
+      return res.status(403).json({ error: 'Bu amal uchun huquqingiz yo‘q' });
+    }
     next();
   };
 }
@@ -149,7 +158,8 @@ const API_ACCESS_RULES = [
   { method: 'POST', path: '/orders/reset', roles: ['menejer'] },
   { method: 'GET', path: '/reports', roles: ['menejer'] },
   { method: 'GET', path: '/users', roles: ['menejer'] },
-  { method: 'PATCH', path: /^\/users\/[^/]+\/role$/, roles: ['menejer'] }
+  { method: 'PATCH', path: /^\/users\/[^/]+\/role$/, roles: ['menejer'] },
+  { method: 'GET', path: '/audit', roles: ['menejer'] }
 ];
 
 app.use('/api', (req, res, next) => {
@@ -193,12 +203,16 @@ app.post('/api/auth/register', async (req, res) => {
 
 app.post('/api/auth/login', async (req, res) => {
   const { login, password } = req.body;
-  if (!login || !password) return res.status(400).json({ error: 'Login va parolni kiriting' });
+  if (!login || !password) {
+    writeAuditLog(req, 'login_failed', 'rad_etildi', null, 'Login yoki parol kiritilmadi');
+    return res.status(400).json({ error: 'Login va parolni kiriting' });
+  }
 
   const normalizedLogin = normalizeLogin(login);
   const limit = canAttempt(req, normalizedLogin);
   if (!limit.allowed) {
     res.setHeader('Retry-After', String(limit.retryAfter));
+    writeAuditLog(req, 'login_failed', 'bloklandi', null, 'Juda ko‘p muvaffaqiyatsiz urinish');
     return res.status(429).json({ error: 'Juda ko‘p muvaffaqiyatsiz urinish. 15 daqiqadan keyin qayta urinib ko‘ring', retryAfter: limit.retryAfter });
   }
 
@@ -206,6 +220,7 @@ app.post('/api/auth/login', async (req, res) => {
   const passwordValid = user && user.passwordHash && await bcrypt.compare(password, user.passwordHash);
   if (!passwordValid) {
     recordFailedAttempt(req, normalizedLogin);
+    writeAuditLog(req, 'login_failed', 'rad_etildi', null, `Login: ${normalizedLogin}`);
     return res.status(401).json({ error: 'Login yoki parol noto‘g‘ri' });
   }
 
@@ -217,6 +232,7 @@ app.post('/api/auth/login', async (req, res) => {
     return res.json({ requiresTotp: true, pendingId });
   }
   setSession(req, res, user);
+  writeAuditLog(req, 'login_success', 'muvaffaqiyatli', user, 'Login/parol bilan kirildi');
   res.json({ user: { id: user.id, name: user.name, login: user.login, role: user.role } });
 });
 
@@ -237,6 +253,7 @@ app.post('/api/auth/login/totp', (req, res) => {
   const limit = canAttempt(req, user.login);
   if (!limit.allowed) {
     res.setHeader('Retry-After', String(limit.retryAfter));
+    writeAuditLog(req, 'login_failed', 'bloklandi', user, 'TOTP: juda ko‘p muvaffaqiyatsiz urinish');
     return res.status(429).json({ error: 'Juda ko‘p muvaffaqiyatsiz urinish. 15 daqiqadan keyin qayta urinib ko‘ring', retryAfter: limit.retryAfter });
   }
   const normalizedCode = String(code || '').trim();
@@ -244,6 +261,7 @@ app.post('/api/auth/login/totp', (req, res) => {
   const backupCodeUsed = !validTotp && consumeBackupCode(user, normalizedCode);
   if (!validTotp && !backupCodeUsed) {
     recordFailedAttempt(req, user.login);
+    writeAuditLog(req, 'login_failed', 'rad_etildi', user, 'TOTP yoki zaxira kodi noto‘g‘ri');
     return res.status(401).json({ error: 'TOTP kodi noto‘g‘ri' });
   }
 
@@ -251,6 +269,7 @@ app.post('/api/auth/login/totp', (req, res) => {
   if (backupCodeUsed) writeUsers(users);
   totpSetupSessions.delete(pendingId);
   setSession(req, res, user);
+  writeAuditLog(req, 'login_success', 'muvaffaqiyatli', user, backupCodeUsed ? 'Zaxira kodi bilan kirildi' : 'TOTP kodi bilan kirildi');
   res.json({ user: { id: user.id, name: user.name, login: user.login, role: user.role }, backupCodeUsed });
 });
 
@@ -260,8 +279,10 @@ app.get('/api/auth/me', (req, res) => {
 
 app.post('/api/auth/logout', (req, res) => {
   const id = readCookie(req);
+  const user = req.user || currentUser(req, res);
   if (id) sessions.delete(id);
   setSessionCookie(res, '', 0);
+  writeAuditLog(req, 'logout', 'muvaffaqiyatli', user, 'Joriy qurilmadan chiqildi');
   res.json({ ok: true });
 });
 
@@ -270,6 +291,7 @@ app.post('/api/auth/logout-all', (req, res) => {
     if (session.userId === req.user.id) sessions.delete(sessionId);
   }
   setSessionCookie(res, '', 0);
+  writeAuditLog(req, 'logout_all', 'muvaffaqiyatli', req.user, 'Barcha qurilmalardan chiqildi');
   res.json({ ok: true, message: 'Barcha qurilmalardagi sessiyalar bekor qilindi' });
 });
 
@@ -402,12 +424,19 @@ app.get('/api/users', (req, res) => {
   res.json({ users });
 });
 
+app.get('/api/audit', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ entries: readAuditLog().slice(0, 500) });
+});
+
 app.patch('/api/users/:userId/role', (req, res) => {
   const { role } = req.body || {};
   if (!APP_ROLES.includes(role)) {
+    writeAuditLog(req, 'role_change_denied', 'rad_etildi', req.user, `Noto‘g‘ri rol: ${String(role)}`);
     return res.status(400).json({ error: 'Rol noto‘g‘ri' });
   }
   if (req.params.userId === req.user.id) {
+    writeAuditLog(req, 'role_change_denied', 'rad_etildi', req.user, 'Foydalanuvchi o‘z rolini o‘zgartira olmadi');
     return res.status(403).json({ error: 'O‘zingizning rolingizni o‘zgartira olmaysiz' });
   }
 
@@ -415,12 +444,14 @@ app.patch('/api/users/:userId/role', (req, res) => {
   const target = users.find(user => user.id === req.params.userId);
   if (!target) return res.status(404).json({ error: 'Foydalanuvchi topilmadi' });
 
+  const previousRole = target.role;
   target.role = role;
   writeUsers(users);
 
   for (const [sessionId, session] of sessions.entries()) {
     if (session.userId === target.id) session.role = role;
   }
+  writeAuditLog(req, 'role_change', 'muvaffaqiyatli', req.user, `${target.login}: ${previousRole} -> ${role}`);
 
   res.json({
     user: {
@@ -570,6 +601,7 @@ app.get('/api/auth/google/callback', async (req, res) => {
       return res.redirect(`/?totp_required=${encodeURIComponent(pendingId)}`);
     }
     setSession(req, res, user);
+    writeAuditLog(req, 'login_success', 'muvaffaqiyatli', user, 'Google OAuth bilan kirildi');
     clearOAuthStateCookie(res);
     res.redirect('/');
   } catch (error) {
@@ -619,6 +651,7 @@ app.post('/api/auth/google/link', async (req, res) => {
   }
 
   setSession(req, res, user);
+  writeAuditLog(req, 'login_success', 'muvaffaqiyatli', user, 'Google hisobini bog‘lash orqali kirildi');
   res.json({ user: { id: user.id, name: user.name, login: user.login, role: user.role } });
 });
 
@@ -630,6 +663,21 @@ const LOCK_MS = 15 * 60 * 1000;
 
 function getClientIp(req) {
   return req.ip || req.socket.remoteAddress || 'unknown';
+}
+
+function writeAuditLog(req, action, result, user, details = '') {
+  const entries = readAuditLog();
+  entries.unshift({
+    id: crypto.randomUUID(),
+    timestamp: new Date().toISOString(),
+    userId: user?.id || null,
+    login: user?.login || null,
+    ip: getClientIp(req),
+    action,
+    result,
+    details
+  });
+  fs.writeFileSync(AUDIT_FILE, JSON.stringify(entries.slice(0, 2000), null, 2), 'utf8');
 }
 
 function attemptKey(req, login) {
