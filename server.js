@@ -481,7 +481,10 @@ function sha256(value) {
 
 app.get('/api/auth/google', (req, res) => {
   if (!GOOGLE_CLIENT_ID || !GOOGLE_CLIENT_SECRET) {
-    return res.status(503).send('Google OAuth sozlanmagan. GOOGLE_CLIENT_ID va GOOGLE_CLIENT_SECRET ni belgilang.');
+    return res.status(503).send(
+      'Google OAuth sozlanmagan. Loyihaning ildizida .env.example faylini .env deb nusxalang, '
+      + 'GOOGLE_CLIENT_ID va GOOGLE_CLIENT_SECRET qiymatlarini kiriting, so‘ng serverni qayta ishga tushiring.'
+    );
   }
 
   const state = base64Url(crypto.randomBytes(32));
@@ -865,4 +868,11 @@ app.post('/api/auth/password/reset', async (req, res) => {
   res.json({ ok: true, message: 'Parol muvaffaqiyatli yangilandi' });
 });
 
-app.listen(PORT, () => console.log(`Taomix serveri ishga tushdi: http://localhost:${PORT}`));
+app.listen(PORT, () => {
+  console.log(`Taomix serveri ishga tushdi: http://localhost:${PORT}`);
+  if (!GOOGLE_CLIENT_ID || !GOOGLE_CLIENT_SECRET) {
+    console.warn(
+      'Google OAuth sozlanmagan. GOOGLE_CLIENT_ID va GOOGLE_CLIENT_SECRET ni .env faylida belgilang.'
+    );
+  }
+});

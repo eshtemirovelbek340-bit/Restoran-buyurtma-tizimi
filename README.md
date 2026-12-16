@@ -83,6 +83,20 @@ Google Cloud Console sozlamalari:
 3. `.env.example`dan `.env` yarating va Google Client ID/Secret qiymatlarini kiriting.
 4. Serverni qayta ishga tushiring.
 
+Tekshirishdan oldin loyiha ildizida `.env` mavjud bo‘lishi va hech bo‘lmaganda quyidagi qiymatlar to‘ldirilgan bo‘lishi shart:
+
+```dotenv
+GOOGLE_CLIENT_ID=Google-Console-dagi-client-id.apps.googleusercontent.com
+GOOGLE_CLIENT_SECRET=Google-Console-dagi-client-secret
+GOOGLE_REDIRECT_URI=http://localhost:5500/api/auth/google/callback
+```
+
+PowerShell’da `.env.example` faylidan nusxa:
+
+```powershell
+Copy-Item .env.example .env
+```
+
 ```powershell
 npm install
 npm start
