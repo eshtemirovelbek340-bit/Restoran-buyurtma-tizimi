@@ -225,7 +225,8 @@ app.get('/api/auth/google/callback', async (req, res) => {
 
     const { payload } = await jwtVerify(tokens.id_token, googleJwks, {
       issuer: ['https://accounts.google.com', 'accounts.google.com'],
-      audience: GOOGLE_CLIENT_ID
+      audience: GOOGLE_CLIENT_ID,
+      requiredClaims: ['exp']
     });
 
     if (payload.nonce !== transaction.nonce) throw new Error('OAuth nonce tekshiruvi bajarilmadi');
