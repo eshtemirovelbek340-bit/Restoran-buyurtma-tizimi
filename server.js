@@ -497,7 +497,7 @@ app.post('/api/auth/password/forgot', async (req, res) => {
 
   if (user) {
     const rawToken = base64Url(crypto.randomBytes(32));
-    resetTokens.set(sha256Text(rawToken), { userId: user.id, expiresAt: Date.now() + 30 * 60 * 1000 });
+    resetTokens.set(sha256Text(rawToken), { userId: user.id, expiresAt: Date.now() + 15 * 60 * 1000 });
 
     const resetUrl = `${req.protocol}://${req.get('host')}/?reset_token=${encodeURIComponent(rawToken)}`;
     const smtpHost = process.env.SMTP_HOST;
@@ -508,15 +508,16 @@ app.post('/api/auth/password/forgot', async (req, res) => {
         secure: process.env.SMTP_SECURE === 'true',
         auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS }
       });
-      await transporter.sendMail({
+      transporter.sendMail({
         from: process.env.SMTP_FROM || process.env.SMTP_USER,
         to: user.login,
         subject: 'Taomix — parolni tiklash',
-        text: `Parolni tiklash havolasi: ${resetUrl}\nHavola 30 daqiqadan keyin amal qilmaydi.`
-      }).catch(() => {});
+        text: `Parolni tiklash havolasi: ${resetUrl}\nHavola 15 daqiqadan keyin amal qilmaydi.`
+      }).catch(error => console.error('Parol tiklash xatini yuborishda xatolik:', error));
     }
   }
 
+  res.setHeader('Cache-Control', 'no-store');
   res.json({ ok: true, message: 'Agar hisob mavjud bo‘lsa, tiklash ko‘rsatmalari yuborildi' });
 });
 
