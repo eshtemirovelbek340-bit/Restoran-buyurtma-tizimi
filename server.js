@@ -68,7 +68,7 @@ app.post('/api/auth/register', async (req, res) => {
     if (!passwordPolicy(password)) return res.status(400).json({ error: 'Parol kamida 8 belgidan, harf va raqamdan iborat bo‘lsin' });
 
     const users = readUsers();
-    const normalizedLogin = String(login).trim().toLower().replace(/^@/, '');
+    const normalizedLogin = String(login).trim().toLowerCase().replace(/^@/, '');
     if (users.some(u => u.login === normalizedLogin)) return res.status(409).json({ error: 'Bu login band' });
 
     const passwordHash = await bcrypt.hash(password, 12);
@@ -221,10 +221,10 @@ app.get('/api/auth/google/callback', async (req, res) => {
     const users = readUsers();
     let user = users.find(u => u.googleSub === payload.sub);
     if (!user) {
-      user = users.find(u => u.login === String(payload.email).toLower().replace(/^@/, ''));
+      user = users.find(u => u.login === String(payload.email).toLowerCase().replace(/^@/, ''));
     }
 
-    const login = String(payload.email).trim().toLower().replace(/^@/, '');
+    const login = String(payload.email).trim().toLowerCase().replace(/^@/, '');
     if (!user) {
       user = {
         id: crypto.randomUUID(),
@@ -264,7 +264,7 @@ function getClientIp(req) {
 }
 
 function attemptKey(req, login) {
-  return `${getClientIp(req)}:${String(login || '').trim().toLower()}`;
+  return `${getClientIp(req)}:${String(login || '').trim().toLowerCase()}`;
 }
 
 function canAttempt(req, login) {
@@ -290,7 +290,7 @@ function clearAttempts(req, login) {
 }
 
 function normalizeLogin(login) {
-  return String(login).trim().toLower().replace(/^@/, '');
+  return String(login).trim().toLowerCase().replace(/^@/, '');
 }
 
 function sha256Text(value) {

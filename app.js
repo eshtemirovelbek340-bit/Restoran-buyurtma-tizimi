@@ -32,7 +32,7 @@ function renderCustomer(){
  document.querySelector('#pageTitle').textContent='Xush kelibsiz, Aziz! 👋';
  const cats=['Hammasi','Milliy','Go\'shtli','Fastfud','Salatlar','Ichimliklar'];
  const query=document.querySelector('#globalSearch').value.trim().toLowerCase();
- const list=foods.filter(f=>(activeCategory==='Hammasi'||f.category===activeCategory)&&(!query||f.name.toLower().includes(query)||f.category.toLower().includes(query)));
+ const list=foods.filter(f=>(activeCategory==='Hammasi'||f.category===activeCategory)&&(!query||f.name.toLowerCase().includes(query)||f.category.toLowerCase().includes(query)));
  app.innerHTML=`<section><div class="section-head"><div><h2>Menyudan tanlang</h2><p>Eng sevimli taomlaringizni buyurtma qiling</p></div></div><div class="category-row">${cats.map(c=>`<button class="category-chip ${activeCategory===c?'active':''}" data-category="${c}">${c==='Milliy'?'Milliy taomlar':c==='Go\'shtli'?'Go\'shtli':c==='Fastfud'?'Fastfud':c==='Salatlar'?'Salatlar':c==='Ichimliklar'?'Ichimliklar':c}</button>`).join('')}</div><div class="menu-grid">${list.map(f=>`<article class="food-card"><div class="food-image"><small>${f.category}</small>${f.emoji}</div><div class="food-info"><h3>${f.name}</h3><p>${f.desc}</p><div class="food-bottom"><strong>${fmt(f.price)}</strong><button class="add-button" data-add="${f.id}" aria-label="${f.name} qo'shish">+</button></div></div></article>`).join('')||'<p>Taom topilmadi.</p>'}</div></section>`;
  document.querySelectorAll('[data-category]').forEach(b=>b.onclick=()=>{activeCategory=b.dataset.category;render()});
  document.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>addToCart(+b.dataset.add));
