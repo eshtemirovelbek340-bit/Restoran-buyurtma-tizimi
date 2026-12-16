@@ -20,6 +20,14 @@ Taomix — mijoz, ofitsiant, oshpaz va menejer rollari uchun responsive veb-ilov
 
 `O‘z hisobini himoyalash` barcha autentifikatsiyadan o‘tgan rollar uchun TOTP sozlash/o‘chirish, joriy qurilmadan chiqish va barcha qurilmalardan chiqishni anglatadi.
 
+## Obyekt darajasidagi ruxsat (IDOR himoyasi)
+
+- Har bir buyurtma serverda yaratuvchi foydalanuvchining `ownerId` qiymati bilan saqlanadi.
+- Mijoz `/api/orders` javobidan faqat o‘zining `ownerId` qiymati mos keladigan buyurtmalarni oladi; boshqa mijozlarning yoki demo buyurtmalarining yozuvlari javobga kiritilmaydi.
+- Mijozning `/api/orders/:orderId/status` so‘rovi rol tekshiruvidan tashqari tegishli obyekt egaligi bo‘yicha ham rad etiladi.
+- Ofitsiant, oshpaz va menejerning buyurtma ko‘rish huquqi rol ruxsatiga mos; holatni o‘zgartirishda navbat va rol serverda alohida tekshiriladi.
+- `ownerId`, buyurtma `status`i va narxi mijoz so‘rovlaridan qabul qilinmaydi; ular serverda yangilanishi mumkin bo‘lgan ruxsatlar bilan hisoblanadi.
+
 Har bir `/api` so‘rovi aniq ruxsatlar ro‘yxatiga mos kelishi kerak. Himoyalangan endpointlarda server avval sessiyani, keyin rolni tekshiradi; buyurtma holatining o‘tishi server handlerida ham tekshiriladi. Ro‘yxatga kiritilmagan API yo‘li yoki HTTP usuli default bo‘yicha rad etiladi. Menyu frontenddagi ommaviy demo ma’lumot bo‘lib, undagi UI ko‘rinishi server xavfsizlik chegarasi hisoblanmaydi. Savatcha brauzerda, buyurtmalar esa lokal `data/orders.json` faylida saqlanadi.
 
 ## A1–A3: Avtorizatsiya va parol xavfsizligi

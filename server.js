@@ -143,7 +143,7 @@ const API_ACCESS_RULES = [
   { method: 'POST', path: '/auth/2fa/setup', roles: APP_ROLES },
   { method: 'POST', path: '/auth/2fa/verify', roles: APP_ROLES },
   { method: 'POST', path: '/auth/2fa/disable', roles: APP_ROLES },
-  { method: 'GET', path: '/orders', roles: STAFF_ROLES },
+  { method: 'GET', path: '/orders', roles: APP_ROLES },
   { method: 'POST', path: '/orders', roles: APP_ROLES },
   { method: 'PATCH', path: /^\/orders\/[^/]+\/status$/, roles: STAFF_ROLES },
   { method: 'POST', path: '/orders/reset', roles: ['menejer'] },
@@ -286,9 +286,17 @@ function orderResponse(order, role) {
   return { ...visibleOrder, nextStatus: getNextOrderStatus(role, order.status) };
 }
 
+function canViewOrder(order, user) {
+  if (user.role !== 'mijoz') return true;
+  return order.ownerId === user.id;
+}
+
 app.get('/api/orders', (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
-  res.json({ orders: readOrders().map(order => orderResponse(order, req.user.role)) });
+  const orders = readOrders()
+    .filter(order => canViewOrder(order, req.user))
+    .map(order => orderResponse(order, req.user.role));
+  res.json({ orders });
 });
 
 app.post('/api/orders', (req, res) => {
@@ -342,6 +350,9 @@ app.patch('/api/orders/:orderId/status', (req, res) => {
   const orders = readOrders();
   const order = orders.find(item => item.id === req.params.orderId);
   if (!order) return res.status(404).json({ error: 'Buyurtma topilmadi' });
+  if (!canViewOrder(order, req.user)) {
+    return res.status(403).json({ error: 'Bu buyurtmani o‘zgartirishga ruxsat yo‘q' });
+  }
 
   const nextStatus = getNextOrderStatus(req.user.role, order.status);
   if (!nextStatus || req.body?.status !== nextStatus) {

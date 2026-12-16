@@ -31,7 +31,7 @@ function renderCustomer(){
  const cats=['Hammasi','Milliy','Go\'shtli','Fastfud','Salatlar','Ichimliklar'];
  const query=document.querySelector('#globalSearch').value.trim().toLowerCase();
  const list=foods.filter(f=>(activeCategory==='Hammasi'||f.category===activeCategory)&&(!query||f.name.toLowerCase().includes(query)||f.category.toLowerCase().includes(query)));
- app.innerHTML=`<section><div class="section-head"><div><h2>Menyudan tanlang</h2><p>Eng sevimli taomlaringizni buyurtma qiling</p></div></div><div class="category-row">${cats.map(c=>`<button class="category-chip ${activeCategory===c?'active':''}" data-category="${c}">${c==='Milliy'?'Milliy taomlar':c==='Go\'shtli'?'Go\'shtli':c==='Fastfud'?'Fastfud':c==='Salatlar'?'Salatlar':c==='Ichimliklar'?'Ichimliklar':c}</button>`).join('')}</div><div class="menu-grid">${list.map(f=>`<article class="food-card"><div class="food-image"><small>${f.category}</small>${f.emoji}</div><div class="food-info"><h3>${f.name}</h3><p>${f.desc}</p><div class="food-bottom"><strong>${fmt(f.price)}</strong><button class="add-button" data-add="${f.id}" aria-label="${f.name} qo'shish">+</button></div></div></article>`).join('')||'<p>Taom topilmadi.</p>'}</div></section>`;
+ app.innerHTML=`<section><div class="section-head"><div><h2>Menyudan tanlang</h2><p>Eng sevimli taomlaringizni buyurtma qiling</p></div></div><div class="category-row">${cats.map(c=>`<button class="category-chip ${activeCategory===c?'active':''}" data-category="${c}">${c==='Milliy'?'Milliy taomlar':c==='Go\'shtli'?'Go\'shtli':c==='Fastfud'?'Fastfud':c==='Salatlar'?'Salatlar':c==='Ichimliklar'?'Ichimliklar':c}</button>`).join('')}</div><div class="menu-grid">${list.map(f=>`<article class="food-card"><div class="food-image"><small>${f.category}</small>${f.emoji}</div><div class="food-info"><h3>${f.name}</h3><p>${f.desc}</p><div class="food-bottom"><strong>${fmt(f.price)}</strong><button class="add-button" data-add="${f.id}" aria-label="${f.name} qo'shish">+</button></div></div></article>`).join('')||'<p>Taom topilmadi.</p>'}</div><div class="section-head" style="margin-top:24px"><div><h2>Buyurtmalarim</h2><p>Faqat siz yaratgan buyurtmalar ko‘rinadi</p></div></div><div class="panel"><div class="panel-title"><h2>Mening buyurtmalarim</h2><span class="status served">${orders.length} ta</span></div><div class="orders-list">${orders.length?orderRows():'<p>Hozircha buyurtmalar yo‘q.</p>'}</div></div></section>`;
  document.querySelectorAll('[data-category]').forEach(b=>b.onclick=()=>{activeCategory=b.dataset.category;render()});
  document.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>addToCart(+b.dataset.add));
 }
@@ -104,7 +104,7 @@ async function loadRoleData(){
  orders=[];
  reportStats={dailyRevenue:0,ordersToday:0,customerCount:0,averageOrderValue:0};
  try{
-  if(['ofitsiant','oshpaz','menejer'].includes(role)){
+  if(['mijoz','ofitsiant','oshpaz','menejer'].includes(role)){
    const response=await fetch('/api/orders',{headers:{'Cache-Control':'no-store'}});
    orders=(await readAuthResponse(response)).orders;
   }
