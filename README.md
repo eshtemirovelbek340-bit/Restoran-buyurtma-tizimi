@@ -16,6 +16,7 @@ Taomix — mijoz, ofitsiant, oshpaz va menejer rollari uchun responsive veb-ilov
 - Oddiy matnli parol ma'lumotlar bazasida saqlanmaydi.
 - Ro'yxatdan o'tish va parolni tiklash bcrypt cost `12` dan foydalanadi; SHA-256 faqat parolni tiklash tokeni uchun ishlatiladi, parol uchun emas.
 - Sessiya cookie `HttpOnly`, `Secure` va `SameSite=Strict` atributlariga ega.
+- Muvaffaqiyatli autentifikatsiyada yangi sessiya ID beriladi va avvalgi ID bekor qilinadi.
 - Yangi parol uchun kamida 10 belgi, harf va raqam talab qilinadi; keng tarqalgan parollar ro'yxatdagilari rad etiladi. Avvaldan mavjud hisoblar eski paroli bilan tizimga kira oladi.
 - Login va parol noto'g'ri bo'lsa umumiy xato xabari beriladi.
 

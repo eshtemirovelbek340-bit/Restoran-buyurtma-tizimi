@@ -47,6 +47,9 @@ function clearOAuthStateCookie(res) {
 }
 
 function setSession(req, res, user) {
+  const previousId = readCookie(req);
+  if (previousId) sessions.delete(previousId);
+
   const id = crypto.randomBytes(32).toString('hex');
   sessions.set(id, { userId: user.id, role: user.role, createdAt: Date.now() });
   res.setHeader('Set-Cookie', `${cookieName}=${encodeURIComponent(id)}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=28800`);
