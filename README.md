@@ -9,6 +9,19 @@ Taomix — mijoz, ofitsiant, oshpaz va menejer rollari uchun responsive veb-ilov
 - **Oshpaz:** buyurtma tayyorlash holatini boshqaradi.
 - **Menejer:** savdo va buyurtmalarni kuzatadi.
 
+## Ruxsatlar matritsasi (demo)
+
+| Rol | Menyu: ko‘rish | Savatcha/buyurtma: yaratish | Namuna buyurtmalari: ko‘rish/o‘zgartirish | Hisobot: ko‘rish | Demo ma’lumotini tiklash | O‘z hisobini himoyalash |
+|---|---|---|---|---|---|---|
+| **Mijoz** (`mijoz`) | Ha | Ha, brauzerda | Yo‘q | Yo‘q | Yo‘q | Ha |
+| **Ofitsiant** (`ofitsiant`) | Yo‘q | Ha, umumiy demo savatchasi | Ha, holatni keyingi bosqichga o‘tkazish | Yo‘q | Yo‘q | Ha |
+| **Oshpaz** (`oshpaz`) | Yo‘q | Ha, umumiy demo savatchasi | Ha, holatni keyingi bosqichga o‘tkazish | Yo‘q | Yo‘q | Ha |
+| **Menejer** (`menejer`) | Yo‘q | Ha, umumiy demo savatchasi | Ha, holatni keyingi bosqichga o‘tkazish | Ha | Ha, namuna buyurtmalarini tiklash | Ha |
+
+`O‘z hisobini himoyalash` barcha autentifikatsiyadan o‘tgan rollar uchun TOTP sozlash/o‘chirish, joriy qurilmadan chiqish va barcha qurilmalardan chiqishni anglatadi.
+
+> **Muhim:** bu matritsa hozirgi demo interfeysining ko‘rinadigan imkoniyatlarini hujjatlashtiradi, server tomonidan bajariladigan RBAC siyosati emas. Buyurtmalar va hisobotlar brauzerdagi demo ma’lumotlaridan foydalanadi; buyurtmalar uchun server API va rol tekshiruvlari mavjud emas (`requireRole` middleware hozircha endpointlarda ishlatilmaydi). Shu sababli bu cheklovlarni xavfsizlik chegarasi sifatida qabul qilmang. Ishlab chiqarish tizimida buyurtmalarni serverga ko‘chirib, har bir amalni autentifikatsiya qilingan foydalanuvchining roli bilan serverda tekshirish kerak.
+
 ## A1–A3: Avtorizatsiya va parol xavfsizligi
 
 - Login/parol orqali ro'yxatdan o'tish va kirish.
