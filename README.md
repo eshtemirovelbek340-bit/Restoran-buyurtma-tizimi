@@ -32,6 +32,8 @@ Taomix — mijoz, ofitsiant, oshpaz va menejer rollari uchun responsive veb-ilov
 - Har bir yozuvda UTC vaqt belgisi, foydalanuvchi ID va login, mijo‘z IP manzili, amal turi, natija va qisqa tafsilot saqlanadi.
 - Xavfsizlik jurnalida `X-Forwarded-For` yoki mijoz yuborgan boshqa manzilga ishonilmaydi; IP `req.ip`/socket manzilidan olinadi.
 - Yozuvlar `data/audit.json` faylida saqlanadi, eng so‘nggi 2000 yozuv saqlanadi va menejer `/api/audit` orqali oxirgi 500 yozuvni ko‘radi.
+- Jurnal yozuvlari qo‘shimcha sanitizatsiyadan o‘tadi; parol, token, OAuth code, TOTP va maxfiy kalit qiymatlariga o‘xshash ma’lumotlar `[maxfiy]` bilan almashtiriladi, tafsilot uzunligi 500 belgida cheklanadi.
+- Google `GOOGLE_CLIENT_SECRET` faqat `.env` faylida saqlanishi kerak; `.env` Gitignore qilingan, `.env.example`da esa o‘zgartirilishi kerak bo‘lgan namuna qiymat mavjud.
 
 `O‘z hisobini himoyalash` barcha autentifikatsiyadan o‘tgan rollar uchun TOTP sozlash/o‘chirish, joriy qurilmadan chiqish va barcha qurilmalardan chiqishni anglatadi.
 

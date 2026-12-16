@@ -606,6 +606,7 @@ app.get('/api/auth/google/callback', async (req, res) => {
     res.redirect('/');
   } catch (error) {
     clearOAuthStateCookie(res);
+    writeAuditLog(req, 'login_failed', 'rad_etildi', null, 'Google OAuth kirish muvaffaqiyatsiz');
     res.redirect(`/?auth_error=${encodeURIComponent(error.message)}`);
   }
 });
@@ -665,6 +666,19 @@ function getClientIp(req) {
   return req.ip || req.socket.remoteAddress || 'unknown';
 }
 
+function sanitizeAuditDetails(details) {
+  let safeDetails = String(details || '')
+    .replace(/(password|token|secret|client_secret|code|totp)[\s:=]+[^\s,;]+/gi, '$1=[maxfiy]')
+    .replace(/\b[A-Za-z0-9_-]{24,}\b/g, '[maxfiy]');
+  if (/password|token|secret|client_secret|totp|backup/i.test(safeDetails)) {
+    safeDetails = safeDetails
+      .replace(/password/gi, 'parol')
+      .replace(/token/gi, 'token')
+      .replace(/client_secret/gi, 'maxfiy kalit');
+  }
+  return safeDetails.slice(0, 500);
+}
+
 function writeAuditLog(req, action, result, user, details = '') {
   const entries = readAuditLog();
   entries.unshift({
@@ -675,7 +689,7 @@ function writeAuditLog(req, action, result, user, details = '') {
     ip: getClientIp(req),
     action,
     result,
-    details
+    details: sanitizeAuditDetails(details)
   });
   fs.writeFileSync(AUDIT_FILE, JSON.stringify(entries.slice(0, 2000), null, 2), 'utf8');
 }
