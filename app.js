@@ -29,7 +29,8 @@ function render(){
  updateCart();
 }
 function renderCustomer(){
- document.querySelector('#pageTitle').textContent='Xush kelibsiz, Aziz! 👋';
+ const firstName=window.authUser?.name.trim().split(/\s+/)[0]||'Aziz';
+ document.querySelector('#pageTitle').textContent=`Xush kelibsiz, ${firstName}! 👋`;
  const cats=['Hammasi','Milliy','Go\'shtli','Fastfud','Salatlar','Ichimliklar'];
  const query=document.querySelector('#globalSearch').value.trim().toLowerCase();
  const list=foods.filter(f=>(activeCategory==='Hammasi'||f.category===activeCategory)&&(!query||f.name.toLowerCase().includes(query)||f.category.toLowerCase().includes(query)));
