@@ -140,7 +140,8 @@ app.post('/api/auth/login/totp', (req, res) => {
     return res.status(400).json({ error: '2FA sessiya muddati tugagan yoki noto‘g‘ri' });
   }
 
-  const user = readUsers().find(u => u.id === pending.userId);
+  const users = readUsers();
+  const user = users.find(u => u.id === pending.userId);
   if (!user?.totpEnabled) {
     return res.status(401).json({ error: 'TOTP kodi noto‘g‘ri' });
   }
@@ -150,15 +151,19 @@ app.post('/api/auth/login/totp', (req, res) => {
     res.setHeader('Retry-After', String(limit.retryAfter));
     return res.status(429).json({ error: 'Juda ko‘p muvaffaqiyatsiz urinish. 15 daqiqadan keyin qayta urinib ko‘ring', retryAfter: limit.retryAfter });
   }
-  if (!authenticator.check(String(code || '').replace(/\s/g, ''), user.totpSecret)) {
+  const normalizedCode = String(code || '').trim();
+  const validTotp = authenticator.check(normalizedCode.replace(/\s/g, ''), user.totpSecret);
+  const backupCodeUsed = !validTotp && consumeBackupCode(user, normalizedCode);
+  if (!validTotp && !backupCodeUsed) {
     recordFailedAttempt(req, user.login);
     return res.status(401).json({ error: 'TOTP kodi noto‘g‘ri' });
   }
 
   clearAttempts(req, user.login);
+  if (backupCodeUsed) writeUsers(users);
   totpSetupSessions.delete(pendingId);
   setSession(req, res, user);
-  res.json({ user: { id: user.id, name: user.name, login: user.login, role: user.role } });
+  res.json({ user: { id: user.id, name: user.name, login: user.login, role: user.role }, backupCodeUsed });
 });
 
 app.get('/api/auth/me', requireAuth, (req, res) => {
@@ -405,6 +410,29 @@ function sha256Text(value) {
   return crypto.createHash('sha256').update(value).digest('hex');
 }
 
+function generateBackupCodes() {
+  const codes = Array.from({ length: 10 }, () => {
+    const rawCode = crypto.randomBytes(8).toString('hex').toUpperCase();
+    return rawCode.match(/.{4}/g).join('-');
+  });
+  return { codes, hashes: codes.map(code => sha256Text(code.replace(/-/g, ''))) };
+}
+
+function consumeBackupCode(user, code) {
+  const normalizedCode = String(code || '').replace(/[\s-]/g, '').toUpperCase();
+  if (!/^[A-F0-9]{16}$/.test(normalizedCode) || !Array.isArray(user.backupCodeHashes)) return false;
+
+  const candidateHash = Buffer.from(sha256Text(normalizedCode), 'hex');
+  let matchedIndex = -1;
+  user.backupCodeHashes.forEach((hash, index) => {
+    if (typeof hash !== 'string' || !/^[a-f0-9]{64}$/i.test(hash)) return;
+    if (crypto.timingSafeEqual(candidateHash, Buffer.from(hash, 'hex'))) matchedIndex = index;
+  });
+  if (matchedIndex < 0) return false;
+  user.backupCodeHashes.splice(matchedIndex, 1);
+  return true;
+}
+
 app.post('/api/auth/2fa/setup', requireAuth, async (req, res) => {
   if (req.user.totpEnabled) return res.status(400).json({ error: 'TOTP allaqachon yoqilgan' });
   const secret = authenticator.generateSecret();
@@ -437,11 +465,14 @@ app.post('/api/auth/2fa/verify', requireAuth, (req, res) => {
   clearAttempts(req, req.user.login);
   const users = readUsers();
   const user = users.find(u => u.id === req.user.id);
+  const backupCodes = generateBackupCodes();
   user.totpSecret = setup.secret;
   user.totpEnabled = true;
+  user.backupCodeHashes = backupCodes.hashes;
   writeUsers(users);
   totpSetupSessions.delete(setupId);
-  res.json({ ok: true, message: 'TOTP 2FA yoqildi' });
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ ok: true, message: 'TOTP 2FA yoqildi', backupCodes: backupCodes.codes });
 });
 
 app.post('/api/auth/2fa/disable', requireAuth, async (req, res) => {
@@ -454,6 +485,7 @@ app.post('/api/auth/2fa/disable', requireAuth, async (req, res) => {
   if (user) {
     delete user.totpSecret;
     delete user.totpEnabled;
+    delete user.backupCodeHashes;
     writeUsers(users);
   }
   res.json({ ok: true, message: 'TOTP 2FA o‘chirildi' });
@@ -504,6 +536,7 @@ app.post('/api/auth/password/reset', async (req, res) => {
   user.passwordHash = await bcrypt.hash(password, PASSWORD_HASH_COST);
   delete user.totpSecret;
   delete user.totpEnabled;
+  delete user.backupCodeHashes;
   writeUsers(users);
 
   for (const [sessionId, session] of sessions.entries()) {

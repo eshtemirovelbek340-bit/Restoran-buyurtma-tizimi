@@ -139,7 +139,7 @@ document.querySelector('#authForm').onsubmit=async e=>{
   try{
    const response=await fetch('/api/auth/login/totp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pendingId:pendingTotpId,code})});
    const data=await readAuthResponse(response);
-   resetTotpUi();applyUser(data.user);showToast('Xavfsiz kirildi');
+   resetTotpUi();applyUser(data.user);showToast(data.backupCodeUsed?'Zaxira kodi ishlatildi':'Xavfsiz kirildi');
   }catch(error){authError.textContent=authErrorMessage(error)}
   return;
  }
@@ -213,18 +213,25 @@ document.querySelector('#forgotPassword').onclick=async()=>{
 
 document.querySelector('.profile .icon-button').onclick=async()=>{
  if(!window.authUser){return}
- openModal(`<h2 id="modalTitle">Hisob xavfsizligi</h2><div class="form-grid"><p class="security-note">TOTP ilova yordamida vaqtga asoslangan bir martalik paroldan foydalaning.</p><button class="primary-button" id="setupTotp">TOTP 2FA sozlash</button><button class="category-chip" id="logoutButton" style="width:100%">Hisobdan chiqish</button></div>`);
+ openModal(`<h2 id="modalTitle">Hisob xavfsizligi</h2><div class="form-grid"><p class="security-note">Google Authenticator yoki mos TOTP ilovasi yordamida vaqtga asoslangan kodlardan foydalaning.</p><button class="primary-button" id="setupTotp">TOTP 2FA sozlash</button><button class="category-chip" id="logoutButton" style="width:100%">Hisobdan chiqish</button></div>`);
  document.querySelector('#setupTotp').onclick=async()=>{
   const response=await fetch('/api/auth/2fa/setup',{method:'POST'});
   const data=await response.json();
   if(!response.ok){showToast(data.error);return}
-  openModal(`<h2 id="modalTitle">TOTP 2FA sozlash</h2><div class="qr-box"><img alt="TOTP QR kodi" src="${data.qrDataUrl}"><p class="totp-secret">${data.secret}</p></div><div class="form-grid"><label>Autentifikator ilovasidagi 6 xonali kod<input id="setupTotpCode" inputmode="numeric" maxlength="6"></label><button class="primary-button" id="verifyTotpSetup">Tasdiqlash</button></div>`);
+  openModal(`<h2 id="modalTitle">TOTP 2FA sozlash</h2><div class="qr-box"><img alt="Google Authenticator yoki mos TOTP ilovasi uchun QR kodi" src="${data.qrDataUrl}"><p class="totp-secret">${data.secret}</p></div><div class="form-grid"><label>Autentifikator ilovasidagi 6 xonali kod<input id="setupTotpCode" inputmode="numeric" maxlength="6"></label><button class="primary-button" id="verifyTotpSetup">Tasdiqlash</button></div>`);
   document.querySelector('#verifyTotpSetup').onclick=async()=>{
    const code=document.querySelector('#setupTotpCode').value.trim();
    const verify=await fetch('/api/auth/2fa/verify',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({setupId:data.setupId,code})});
    const result=await verify.json();
    if(!verify.ok){showToast(result.error);return}
-   closeModal();showToast(result.message);
+   if(!Array.isArray(result.backupCodes)||result.backupCodes.length!==10){showToast('2FA yoqildi, ammo zaxira kodlari ko‘rsatilmagan. Administratorga murojaat qiling');return}
+   const backupCodes=result.backupCodes;
+   openModal(`<h2 id="modalTitle">Zaxira kodlarini saqlang</h2><div class="form-grid"><p class="security-note">Har bir kod faqat bir marta ishlaydi. Kodlar qayta ko‘rsatilmaydi; ularni xavfsiz joyda saqlang.</p><label>Zaxira kodlari<textarea id="backupCodesOutput" rows="10" readonly>${backupCodes.join('\n')}</textarea></label><button class="category-chip" id="copyBackupCodes">Kodlarni nusxalash</button><button class="primary-button" id="closeBackupCodes">Saqladim</button></div>`);
+   document.querySelector('#copyBackupCodes').onclick=async()=>{
+    try{await navigator.clipboard.writeText(backupCodes.join('\n'));showToast('Zaxira kodlari nusxalandi')}
+    catch(error){showToast('Nusxa olinmadi. Kodlarni qo‘lda saqlang')}
+   };
+   document.querySelector('#closeBackupCodes').onclick=closeModal;
   };
  };
  document.querySelector('#logoutButton').onclick=async()=>{

@@ -52,8 +52,9 @@ npm start
 
 - Login va TOTP kod urinishlari server aniqlagan IP + login bo‘yicha sanaladi; mijoz yuborgan `X-Forwarded-For` manziliga ishonilmaydi.
 - 5 ta xato urinishdan keyin hisob/login 15 daqiqaga vaqtinchalik bloklanadi.
-- TOTP 2FA autentifikator ilovasi orqali QR kod bilan yoqiladi.
-- TOTP kodi loginning ikkinchi bosqichi sifatida 5 daqiqalik pending sessiyada tekshiriladi.
+- TOTP 2FA Google Authenticator yoki mos ilova orqali QR kod bilan yoqiladi; yoqilganda 10 ta bir martalik zaxira kod ko‘rsatiladi.
+- Loginning ikkinchi bosqichida TOTP yoki zaxira kodi ishlatiladi; zaxira kodlar faqat xesh holida saqlanadi va bir marta ishlatiladi.
+- TOTP tekshiruvi 5 daqiqalik pending sessiyada bajariladi.
 - Parol tiklash havolasi tasodifiy 32 baytli token bo‘lib, faqat SHA-256 xesh holida saqlanadi.
 - Tiklash havolasi 30 daqiqa amal qiladi va bir martalik ishlatiladi.
 - Parol yangilangach barcha sessiyalar bekor qilinadi va 2FA qayta sozlash talab qilinadi.
