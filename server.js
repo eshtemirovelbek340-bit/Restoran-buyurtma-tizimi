@@ -25,6 +25,7 @@ const sessions = new Map();
 const readUsers = () => JSON.parse(fs.readFileSync(USERS_FILE, 'utf8'));
 const writeUsers = users => fs.writeFileSync(USERS_FILE, JSON.stringify(users, null, 2), 'utf8');
 const cookieName = 'taomix_session';
+const oauthStateCookieName = 'taomix_oauth_state';
 const PASSWORD_HASH_COST = 12;
 const PASSWORD_MIN_LENGTH = 10;
 const commonPasswords = new Set([
@@ -35,10 +36,15 @@ const commonPasswords = new Set([
   'password2024', 'password2025', 'password2026', 'toshkent1234', 'uzbekistan1'
 ]);
 
-function readCookie(req) {
+function readCookie(req, name = cookieName) {
   const header = req.headers.cookie || '';
-  const pair = header.split(';').map(v => v.trim()).find(v => v.startsWith(cookieName + '='));
-  return pair ? decodeURIComponent(pair.slice(cookieName.length + 1)) : null;
+  const pair = header.split(';').map(v => v.trim()).find(v => v.startsWith(name + '='));
+  return pair ? decodeURIComponent(pair.slice(name.length + 1)) : null;
+}
+
+function clearOAuthStateCookie(res) {
+  const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
+  res.append('Set-Cookie', `${oauthStateCookieName}=; HttpOnly; SameSite=Lax; Path=/api/auth/google/callback; Max-Age=0${secure}`);
 }
 
 function setSession(req, res, user) {
@@ -181,6 +187,8 @@ app.get('/api/auth/google', (req, res) => {
 
   oauthTransactions.set(state, { nonce, codeVerifier, createdAt: Date.now() });
   setTimeout(() => oauthTransactions.delete(state), 10 * 60 * 1000);
+  const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
+  res.setHeader('Set-Cookie', `${oauthStateCookieName}=${state}; HttpOnly; SameSite=Lax; Path=/api/auth/google/callback; Max-Age=600${secure}`);
 
   const params = new URLSearchParams({
     client_id: GOOGLE_CLIENT_ID,
@@ -200,12 +208,19 @@ app.get('/api/auth/google', (req, res) => {
 app.get('/api/auth/google/callback', async (req, res) => {
   try {
     const { code, state, error } = req.query;
-    if (error) throw new Error(`Google xatosi: ${error}`);
-    if (!code || !state) throw new Error('OAuth javobida code yoki state yo‘q');
+    if (typeof state !== 'string' || state !== readCookie(req, oauthStateCookieName)) {
+      throw new Error('OAuth state tekshiruvi bajarilmadi');
+    }
 
-    const transaction = oauthTransactions.get(String(state));
-    oauthTransactions.delete(String(state));
-    if (!transaction) throw new Error('OAuth state noto‘g‘ri yoki muddati tugagan');
+    const transaction = oauthTransactions.get(state);
+    if (!transaction || Date.now() - transaction.createdAt > 10 * 60 * 1000) {
+      oauthTransactions.delete(state);
+      throw new Error('OAuth state noto‘g‘ri yoki muddati tugagan');
+    }
+    oauthTransactions.delete(state);
+
+    if (error) throw new Error(`Google xatosi: ${error}`);
+    if (typeof code !== 'string') throw new Error('OAuth javobida code yo‘q');
 
     const tokenResponse = await fetch('https://oauth2.googleapis.com/token', {
       method: 'POST',
@@ -259,11 +274,14 @@ app.get('/api/auth/google/callback', async (req, res) => {
       const pendingId = crypto.randomBytes(32).toString('hex');
       totpSetupSessions.set(pendingId, { userId: user.id, createdAt: Date.now(), purpose: 'login' });
       setTimeout(() => totpSetupSessions.delete(pendingId), 5 * 60 * 1000);
+      clearOAuthStateCookie(res);
       return res.redirect(`/?totp_required=${encodeURIComponent(pendingId)}`);
     }
     setSession(req, res, user);
+    clearOAuthStateCookie(res);
     res.redirect('/');
   } catch (error) {
+    clearOAuthStateCookie(res);
     res.redirect(`/?auth_error=${encodeURIComponent(error.message)}`);
   }
 });
