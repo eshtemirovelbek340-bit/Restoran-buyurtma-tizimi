@@ -16,6 +16,7 @@ Taomix — mijoz, ofitsiant, oshpaz va menejer rollari uchun responsive veb-ilov
 - Oddiy matnli parol ma'lumotlar bazasida saqlanmaydi.
 - Ro'yxatdan o'tish va parolni tiklash bcrypt cost `12` dan foydalanadi; SHA-256 faqat parolni tiklash tokeni uchun ishlatiladi, parol uchun emas.
 - Sessiya cookie `HttpOnly`, `Secure` va `SameSite=Strict` atributlariga ega.
+- Ilova sessiyalari JWT emas: ular serverda saqlanadigan tasodifiy sessiya ID cookie’laridir; shu sababli ilova access/refresh JWT ishlatmaydi.
 - Muvaffaqiyatli autentifikatsiyada yangi sessiya ID beriladi va avvalgi ID bekor qilinadi.
 - Sessiya 30 daqiqa harakatsizlikdan keyin yoki kirishdan 8 soat o‘tib (faollikdan qat'i nazar) tugaydi.
 - Hisob sozlamalaridan joriy qurilmadan yoki barcha qurilmalardan chiqish mumkin; barcha qurilmalardan chiqish serverdagi foydalanuvchining barcha sessiyalarini bekor qiladi.
@@ -32,7 +33,7 @@ Google OAuth 2.0 **Authorization Code + PKCE** oqimi ishlatiladi:
 - Har bir urinish uchun tasodifiy `state` va `nonce` yaratiladi.
 - PKCE `S256` usulida code challenge/code verifier bilan tekshiriladi.
 - `state`, `nonce` va code verifier server xotirasidagi vaqtinchalik tranzaksiyada saqlanadi; `HttpOnly`, `Secure`, `SameSite=Lax` cookie bilan callbackdagi `state` solishtirilib, bir martalik tekshiriladi.
-- Google `id_token` serverda **jose** va Google JWKS yordamida imzo, `iss`, `aud` va amal qilish muddati (`exp`) bo‘yicha tekshiriladi; `exp` claim mavjud bo‘lishi ham talab qilinadi.
+- Google `id_token` serverda **jose** va Google JWKS yordamida faqat `RS256` algoritmiga ruxsat bergan holda imzo, `iss`, `aud` va amal qilish muddati (`exp`) bo‘yicha tekshiriladi; `exp` claim mavjud bo‘lishi ham talab qilinadi.
 - Token ichidagi `nonce`, `email_verified` va Google `sub` identifikatori ham tekshiriladi.
 - Bir xil emaildagi parol hisobiga Google hisobini bog'lash uchun Google emaili tasdiqlangan bo'lishi va mavjud hisob paroli qayta kiritilishi shart.
 - Foydalanuvchi Google orqali birinchi marta kirganda mijoz rolida yaratiladi.

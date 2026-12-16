@@ -290,6 +290,7 @@ app.get('/api/auth/google/callback', async (req, res) => {
     if (!tokenResponse.ok || !tokens.id_token) throw new Error(tokens.error_description || 'Google tokeni olinmadi');
 
     const { payload } = await jwtVerify(tokens.id_token, googleJwks, {
+      algorithms: ['RS256'],
       issuer: ['https://accounts.google.com', 'accounts.google.com'],
       audience: GOOGLE_CLIENT_ID,
       requiredClaims: ['exp']
