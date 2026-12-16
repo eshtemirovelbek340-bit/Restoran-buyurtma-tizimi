@@ -92,7 +92,7 @@ app.post('/api/auth/register', async (req, res) => {
     if (users.some(u => u.login === normalizedLogin)) return res.status(409).json({ error: 'Bu login band' });
 
     const passwordHash = await bcrypt.hash(password, PASSWORD_HASH_COST);
-    const user = { id: crypto.randomUUID(), name: String(name).trim(), login: normalizedLogin, passwordHash, role: 'mijoz', createdAt: new Date().toISOString() };
+    const user = { id: crypto.randomUUID(), name: String(name).trim(), login: normalizedLogin, passwordHash, emailVerified: false, role: 'mijoz', createdAt: new Date().toISOString() };
     users.push(user);
     writeUsers(users);
     setSession(req, res, user);
@@ -166,6 +166,7 @@ const GOOGLE_CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET || '';
 const GOOGLE_REDIRECT_URI = process.env.GOOGLE_REDIRECT_URI || `http://localhost:${PORT}/api/auth/google/callback`;
 const googleJwks = createRemoteJWKSet(new URL('https://www.googleapis.com/oauth2/v3/certs'));
 const oauthTransactions = new Map();
+const pendingGoogleLinks = new Map();
 
 function base64Url(buffer) {
   return buffer.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
@@ -249,25 +250,44 @@ app.get('/api/auth/google/callback', async (req, res) => {
     if (!payload.sub || !payload.email) throw new Error('Google foydalanuvchi identifikatori olinmadi');
 
     const users = readUsers();
+    const login = normalizeLogin(payload.email);
     let user = users.find(u => u.googleSub === payload.sub);
-    if (!user) {
-      user = users.find(u => u.login === String(payload.email).toLowerCase().replace(/^@/, ''));
+    if (!user) user = users.find(u => u.login === login);
+
+    if (user?.passwordHash && user.googleSub !== payload.sub) {
+      const pendingId = crypto.randomBytes(32).toString('hex');
+      pendingGoogleLinks.set(pendingId, {
+        userId: user.id,
+        googleSub: payload.sub,
+        login,
+        createdAt: Date.now()
+      });
+      setTimeout(() => pendingGoogleLinks.delete(pendingId), 5 * 60 * 1000);
+      clearOAuthStateCookie(res);
+      return res.redirect(`/?google_link=${encodeURIComponent(pendingId)}`);
     }
 
-    const login = String(payload.email).trim().toLowerCase().replace(/^@/, '');
+    if (user && user.googleSub !== payload.sub && user.emailVerified !== true) {
+      throw new Error('Bu hisobning emaili tasdiqlanmagan, Google hisobi avtomatik bog‘lanmadi');
+    }
+
     if (!user) {
       user = {
         id: crypto.randomUUID(),
         name: String(payload.name || payload.email).trim(),
         login,
         googleSub: payload.sub,
+        emailVerified: true,
         role: 'mijoz',
         createdAt: new Date().toISOString()
       };
       users.push(user);
     } else if (!user.googleSub) {
       user.googleSub = payload.sub;
+    } else if (user.googleSub !== payload.sub) {
+      throw new Error('Bu email boshqa Google hisobiga bog‘langan');
     }
+    user.emailVerified = true;
 
     writeUsers(users);
     if (user.totpEnabled) {
@@ -284,6 +304,50 @@ app.get('/api/auth/google/callback', async (req, res) => {
     clearOAuthStateCookie(res);
     res.redirect(`/?auth_error=${encodeURIComponent(error.message)}`);
   }
+});
+
+app.post('/api/auth/google/link', async (req, res) => {
+  const { pendingId, password } = req.body || {};
+  const pending = typeof pendingId === 'string' && pendingGoogleLinks.get(pendingId);
+  if (!pending || Date.now() - pending.createdAt > 5 * 60 * 1000) {
+    if (pending) pendingGoogleLinks.delete(pendingId);
+    return res.status(400).json({ error: 'Google bog‘lash so‘rovi noto‘g‘ri yoki muddati tugagan' });
+  }
+
+  const limit = canAttempt(req, pending.login);
+  if (!limit.allowed) {
+    res.setHeader('Retry-After', String(limit.retryAfter));
+    return res.status(429).json({ error: 'Juda ko‘p muvaffaqiyatsiz urinish. 15 daqiqadan keyin qayta urinib ko‘ring' });
+  }
+
+  const users = readUsers();
+  const user = users.find(u => u.id === pending.userId);
+  if (!user?.passwordHash || !(await bcrypt.compare(String(password || ''), user.passwordHash))) {
+    recordFailedAttempt(req, pending.login);
+    return res.status(401).json({ error: 'Hisob paroli noto‘g‘ri' });
+  }
+
+  const alreadyLinked = users.find(u => u.googleSub === pending.googleSub && u.id !== user.id);
+  if (alreadyLinked || (user.googleSub && user.googleSub !== pending.googleSub)) {
+    pendingGoogleLinks.delete(pendingId);
+    return res.status(409).json({ error: 'Bu Google hisobi boshqa hisobga bog‘langan' });
+  }
+
+  clearAttempts(req, pending.login);
+  user.googleSub = pending.googleSub;
+  user.emailVerified = true;
+  writeUsers(users);
+  pendingGoogleLinks.delete(pendingId);
+
+  if (user.totpEnabled) {
+    const totpPendingId = crypto.randomBytes(32).toString('hex');
+    totpSetupSessions.set(totpPendingId, { userId: user.id, createdAt: Date.now(), purpose: 'login' });
+    setTimeout(() => totpSetupSessions.delete(totpPendingId), 5 * 60 * 1000);
+    return res.json({ requiresTotp: true, pendingId: totpPendingId });
+  }
+
+  setSession(req, res, user);
+  res.json({ user: { id: user.id, name: user.name, login: user.login, role: user.role } });
 });
 
 const loginAttempts = new Map();

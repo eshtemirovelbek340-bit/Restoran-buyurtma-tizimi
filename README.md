@@ -31,6 +31,7 @@ Google OAuth 2.0 **Authorization Code + PKCE** oqimi ishlatiladi:
 - `state`, `nonce` va code verifier server xotirasidagi vaqtinchalik tranzaksiyada saqlanadi; `HttpOnly`, `SameSite=Lax` cookie bilan callbackdagi `state` solishtirilib, bir martalik tekshiriladi.
 - Google `id_token` serverda **jose** va Google JWKS yordamida imzo, `iss`, `aud` va amal qilish muddati (`exp`) bo‘yicha tekshiriladi; `exp` claim mavjud bo‘lishi ham talab qilinadi.
 - Token ichidagi `nonce`, `email_verified` va Google `sub` identifikatori ham tekshiriladi.
+- Bir xil emaildagi parol hisobiga Google hisobini bog'lash uchun Google emaili tasdiqlangan bo'lishi va mavjud hisob paroli qayta kiritilishi shart.
 - Foydalanuvchi Google orqali birinchi marta kirganda mijoz rolida yaratiladi.
 
 Google Cloud Console sozlamalari:

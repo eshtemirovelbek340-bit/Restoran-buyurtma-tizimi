@@ -113,7 +113,7 @@ function applyUser(user){
  render();
 }
 
-let pendingTotpId=null;
+let pendingTotpId=null;let pendingGoogleLinkId=null;
 
 function resetTotpUi(){
  pendingTotpId=null;
@@ -140,6 +140,26 @@ document.querySelector('#authForm').onsubmit=async e=>{
    const response=await fetch('/api/auth/login/totp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pendingId:pendingTotpId,code})});
    const data=await readAuthResponse(response);
    resetTotpUi();applyUser(data.user);showToast('Xavfsiz kirildi');
+  }catch(error){authError.textContent=authErrorMessage(error)}
+  return;
+ }
+
+ if(pendingGoogleLinkId){
+  const password=document.querySelector('#authPassword').value;
+  try{
+   const response=await fetch('/api/auth/google/link',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pendingId:pendingGoogleLinkId,password})});
+   const data=await readAuthResponse(response);
+   if(data.requiresTotp){
+    pendingGoogleLinkId=null;
+    pendingTotpId=data.pendingId;
+    document.querySelector('#totpField').hidden=false;
+    document.querySelector('#authPassword').disabled=true;
+    document.querySelector('#authSubmit').textContent='2FA kodini tasdiqlash';
+    document.querySelector('#authSubmit').dataset.totp='true';
+    document.querySelector('#authTotp').focus();
+    return;
+   }
+   pendingGoogleLinkId=null;applyUser(data.user);showToast('Google hisobi muvaffaqiyatli bog‘landi');
   }catch(error){authError.textContent=authErrorMessage(error)}
   return;
  }
@@ -230,5 +250,23 @@ const authErrorParam=new URLSearchParams(window.location.search).get('auth_error
 if(authErrorParam){
  authScreen.classList.remove('hidden');
  authError.textContent=authErrorParam;
+ window.history.replaceState({},document.title,window.location.pathname);
+}
+const googleLinkParam=new URLSearchParams(window.location.search).get('google_link');
+if(googleLinkParam){
+ pendingGoogleLinkId=googleLinkParam;
+ setAuthMode('login');
+ const loginInput=document.querySelector('#authLogin');
+ loginInput.disabled=true;
+ loginInput.required=false;
+ loginInput.closest('label').hidden=true;
+ document.querySelector('#loginTab').hidden=true;
+ document.querySelector('#registerTab').hidden=true;
+ document.querySelector('#forgotPassword').hidden=true;
+ document.querySelector('#googleLogin').hidden=true;
+ authTitle.textContent='Google hisobini bog‘lash';
+ authSubtitle.textContent='Email tasdiqlandi. Mavjud hisob egasi ekaningizni parol bilan tasdiqlang.';
+ document.querySelector('#authSubmit').textContent='Hisoblarni bog‘lash';
+ document.querySelector('#authPassword').focus();
  window.history.replaceState({},document.title,window.location.pathname);
 }
