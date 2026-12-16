@@ -10,17 +10,14 @@ const foods=[
 {id:9,name:'Limonli ichimlik',category:'Ichimliklar',emoji:'🥤',price:12000,desc:'Qora choy, limon va muz'}
 ];
 let cart=JSON.parse(localStorage.getItem('taomix-cart')||'[]');
-let orders=JSON.parse(localStorage.getItem('taomix-orders')||'null')||[
-{id:'#1001',table:'7-stol',items:'Osh ×2, Ayran',total:88000,status:'cooking',time:'12:24'},
-{id:'#1002',table:'3-stol',items:'Manti ×1, Choy',total:39000,status:'new',time:'12:28'},
-{id:'#1003',table:'10-stol',items:'Lag\'mon ×2',total:72000,status:'ready',time:'12:18'},
-{id:'#1004',table:'5-stol',items:'Burger ×3',total:102000,status:'served',time:'12:05'}
-];
+let orders=[];
+let reportStats={dailyRevenue:0,ordersToday:0,customerCount:0,averageOrderValue:0};
 let currentRole='mijoz';let activeCategory='Hammasi';
+localStorage.removeItem('taomix-orders');
 const app=document.querySelector('#app');
 const fmt=n=>new Intl.NumberFormat('uz-UZ').format(n)+' so\'m';
 const statusNames={new:'Yangi',cooking:'Tayyorgarlik',ready:'Tayyor',served:'Topshirildi',paid:'To\'landi'};
-function save(){localStorage.setItem('taomix-cart',JSON.stringify(cart));localStorage.setItem('taomix-orders',JSON.stringify(orders));}
+function save(){localStorage.setItem('taomix-cart',JSON.stringify(cart));}
 function render(){
  if(currentRole==='mijoz')renderCustomer();
  if(currentRole==='ofitsiant')renderWaiter();
@@ -40,7 +37,8 @@ function renderCustomer(){
 }
 function renderWaiter(){
  document.querySelector('#pageTitle').textContent='Stol buyurtmalari';
- app.innerHTML=`<section><div class="section-head"><div><h2>Faol buyurtmalar</h2><p>Mijozlar uchun buyurtmalar holatini boshqaring</p></div></div><div class="stats-grid"><div class="stat-card"><span>Yangi buyurtmalar<b>🆕</b></span><strong>${orders.filter(o=>o.status==='new').length}</strong></div><div class="stat-card"><span>Bo'sh stol<b>🪑</b></span><strong>6</strong></div><div class="stat-card"><span>Tayyor<b>✅</b></span><strong>${orders.filter(o=>o.status==='ready').length}</strong></div><div class="stat-card"><span>Bugungi savdo<b>💳</b></span><strong>4.8 mln</strong></div></div><div class="panel"><div class="panel-title"><h2>Buyurtmalar</h2><span class="status served">${orders.length} ta</span></div><div class="orders-list">${orderRows()}</div></div><div class="section-head" style="margin-top:24px"><div><h2>Stollar</h2><p>Joriy stol holati</p></div></div><div class="table-grid">${[1,2,3,4,5,6,7,8].map(n=>`<article class="table-card ${n===3||n===7||n===10?'busy':'free'}"><h3>${n}-stol</h3><p>${n===3||n===7?'Buyurtma faol':'Bo‘sh'}</p></article>`).join('')}</div></section>`;bindOrderActions();
+ const paidTotal=orders.filter(order=>order.status==='paid').reduce((sum,order)=>sum+order.total,0);
+ app.innerHTML=`<section><div class="section-head"><div><h2>Faol buyurtmalar</h2><p>Mijozlar uchun buyurtmalar holatini boshqaring</p></div></div><div class="stats-grid"><div class="stat-card"><span>Yangi buyurtmalar<b>🆕</b></span><strong>${orders.filter(o=>o.status==='new').length}</strong></div><div class="stat-card"><span>Bo'sh stol<b>🪑</b></span><strong>6</strong></div><div class="stat-card"><span>Tayyor<b>✅</b></span><strong>${orders.filter(o=>o.status==='ready').length}</strong></div><div class="stat-card"><span>Bugungi savdo<b>💳</b></span><strong>${fmt(paidTotal)}</strong></div></div><div class="panel"><div class="panel-title"><h2>Buyurtmalar</h2><span class="status served">${orders.length} ta</span></div><div class="orders-list">${orderRows()}</div></div><div class="section-head" style="margin-top:24px"><div><h2>Stollar</h2><p>Joriy stol holati</p></div></div><div class="table-grid">${[1,2,3,4,5,6,7,8].map(n=>`<article class="table-card ${n===3||n===7||n===10?'busy':'free'}"><h3>${n}-stol</h3><p>${n===3||n===7?'Buyurtma faol':'Bo‘sh'}</p></article>`).join('')}</div></section>`;bindOrderActions();
 }
 function renderChef(){
  document.querySelector('#pageTitle').textContent='Oshxona navbati';
@@ -48,10 +46,10 @@ function renderChef(){
 }
 function renderManager(){
  document.querySelector('#pageTitle').textContent='Boshqaruv paneli';
- app.innerHTML=`<section><div class="stats-grid"><div class="stat-card"><span>Bugungi tushum<em>+12%</em></span><strong>4.8 mln</strong></div><div class="stat-card"><span>Buyurtmalar<em>+8%</em></span><strong>${orders.length+38}</strong></div><div class="stat-card"><span>Mijozlar<em>+16%</em></span><strong>124</strong></div><div class="stat-card"><span>O'rtacha chek<em>+4%</em></span><strong>38.5 ming</strong></div></div><div class="panel"><div class="panel-title"><h2>So‘nggi buyurtmalar</h2><button class="category-chip" id="resetDemo">Demo reset</button></div><div class="orders-list">${orderRows()}</div></div></section>`;bindOrderActions();document.querySelector('#resetDemo').onclick=()=>{orders=[orders[0],orders[1],orders[2],orders[3]];save();render();showToast('Demo buyurtmalar tiklandi')};
+ app.innerHTML=`<section><div class="stats-grid"><div class="stat-card"><span>Bugungi tushum</span><strong>${fmt(reportStats.dailyRevenue)}</strong></div><div class="stat-card"><span>Buyurtmalar</span><strong>${reportStats.ordersToday}</strong></div><div class="stat-card"><span>Mijozlar</span><strong>${reportStats.customerCount}</strong></div><div class="stat-card"><span>O'rtacha chek</span><strong>${fmt(reportStats.averageOrderValue)}</strong></div></div><div class="panel"><div class="panel-title"><h2>So‘nggi buyurtmalar</h2><button class="category-chip" id="resetDemo">Demo reset</button></div><div class="orders-list">${orderRows()}</div></div></section>`;bindOrderActions();document.querySelector('#resetDemo').onclick=async()=>{try{const response=await fetch('/api/orders/reset',{method:'POST'});const data=await readAuthResponse(response);orders=data.orders;await loadRoleData();showToast('Demo buyurtmalar tiklandi')}catch(error){showToast(authErrorMessage(error))}};
 }
-function orderRows(){return orders.map(o=>`<div class="order-row"><div class="order-id">${o.id}<small style="display:block;color:#9aa1af">${o.time}</small></div><div class="order-details">${o.items}<small>${o.table} · ${fmt(o.total)}</small></div><span class="status ${o.status}">${statusNames[o.status]}</span><button class="action-select" data-next="${o.id}">${o.status==='new'?'Tayyorlashga ol':o.status==='cooking'?'Tayyor qildi':o.status==='ready'?'Topshirish':o.status==='served'?'To‘lov qildi':'Yopildi'}</button><span class="status paid">Aktiv</span></div>`).join('')}
-function bindOrderActions(){document.querySelectorAll('[data-next]').forEach(b=>b.onclick=()=>{const o=orders.find(x=>x.id===b.dataset.next);if(!o)return;const seq=['new','cooking','ready','served','paid'];o.status=seq[Math.min(seq.indexOf(o.status)+1,seq.length-1)];save();render();showToast(`${o.id} holati yangilandi`)})}
+function orderRows(){return orders.map(o=>`<div class="order-row"><div class="order-id">${o.id}<small style="display:block;color:#9aa1af">${o.time}</small></div><div class="order-details">${o.items}<small>${o.table} · ${fmt(o.total)}</small></div><span class="status ${o.status}">${statusNames[o.status]}</span>${o.nextStatus?`<button class="action-select" data-order-id="${o.id}" data-next-status="${o.nextStatus}">${{cooking:'Tayyorlashga ol',ready:'Tayyor qildi',served:'Topshirish',paid:'To‘lov qildi'}[o.nextStatus]}</button>`:''}<span class="status paid">Aktiv</span></div>`).join('')}
+function bindOrderActions(){document.querySelectorAll('[data-order-id]').forEach(button=>button.onclick=async()=>{try{const response=await fetch(`/api/orders/${encodeURIComponent(button.dataset.orderId)}/status`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({status:button.dataset.nextStatus})});await readAuthResponse(response);await loadRoleData();showToast(`${button.dataset.orderId} holati yangilandi`)}catch(error){showToast(authErrorMessage(error))}})}
 function addToCart(id){const food=foods.find(f=>f.id===id);const item=cart.find(i=>i.id===id);item?item.qty++:cart.push({id,name:food.name,emoji:food.emoji,price:food.price,qty:1});save();updateCart();showToast(`${food.name} savatchaga qo'shildi`)}
 function updateCart(){const count=cart.reduce((a,i)=>a+i.qty,0);document.querySelector('#cartCount').textContent=count;const total=cart.reduce((a,i)=>a+i.price*i.qty,0);document.querySelector('#cartTotal').textContent=fmt(total);document.querySelector('#cartItems').innerHTML=cart.length?cart.map(i=>`<div class="cart-item"><div class="cart-item-icon">${i.emoji}</div><div><h4>${i.name}</h4><small>${fmt(i.price)}</small></div><div class="qty"><button data-minus="${i.id}">−</button><b>${i.qty}</b><button data-plus="${i.id}">+</button></div></div>`).join(''):'<div class="cart-empty"><span>🛒</span>Hozircha savatcha bo‘sh</div>';document.querySelectorAll('[data-plus]').forEach(b=>b.onclick=()=>{cart.find(i=>i.id===+b.dataset.plus).qty++;save();updateCart()});document.querySelectorAll('[data-minus]').forEach(b=>b.onclick=()=>{const i=cart.find(x=>x.id===+b.dataset.minus);i.qty--;if(i.qty<=0)cart=cart.filter(x=>x.id!==i.id);save();updateCart()});}
 function openCart(){document.querySelector('#cartDrawer').classList.add('open');document.querySelector('#overlay').classList.add('open')}
@@ -62,7 +60,23 @@ function closeModal(){document.querySelector('#modalBackdrop').classList.remove(
 document.querySelectorAll('.role-button').forEach(b=>b.onclick=()=>{if(!window.authUser){showToast('Avval tizimga kiring');return}if(b.dataset.role!==window.authUser.role){showToast('Sizning rolingiz uchun bu bo‘lim mavjud emas');return}document.querySelectorAll('.role-button').forEach(x=>x.classList.remove('active'));b.classList.add('active');currentRole=b.dataset.role;closeCart();render()});
 document.querySelector('#openCart').onclick=openCart;document.querySelector('#closeCart').onclick=closeCart;document.querySelector('#overlay').onclick=closeCart;document.querySelector('#menuToggle').onclick=()=>document.querySelector('.sidebar').classList.toggle('open');document.querySelector('#modalClose').onclick=closeModal;document.querySelector('#modalBackdrop').onclick=e=>{if(e.target.id==='modalBackdrop')closeModal()};
 document.querySelector('#globalSearch').oninput=()=>render();
-document.querySelector('#checkoutButton').onclick=()=>{if(!cart.length){showToast('Savatcha bo\'sh');return}openModal(`<h2 id="modalTitle">Buyurtmani tasdiqlash</h2><div class="form-grid"><label>Stol raqami<select id="checkoutTable"><option>1-stol</option><option>2-stol</option><option selected>3-stol</option><option>4-stol</option><option>5-stol</option><option>6-stol</option></select></label><label>Izoh<textarea id="checkoutNote" rows="3" placeholder="Masalan: achchiq bo'lsin"></textarea></label><div class="cart-total"><span>To‘lov:</span><strong>${document.querySelector('#cartTotal').textContent}</strong></div><button class="primary-button" id="confirmOrder">Tasdiqlash</button></div>`);document.querySelector('#confirmOrder').onclick=()=>{const table=document.querySelector('#checkoutTable').value;const now=new Date();orders.unshift({id:'#'+(1005+orders.length),table,items:cart.map(i=>i.name+' ×'+i.qty).join(', '),total:cart.reduce((a,i)=>a+i.price*i.qty,0),status:'new',time:now.toLocaleTimeString('uz-UZ',{hour:'2-digit',minute:'2-digit'})});cart=[];save();updateCart();closeCart();closeModal();openModal(`<div class="order-success"><div class="success-icon">✓</div><h2>Buyurtma qabul qilindi!</h2><p>${table} uchun buyurtma oshxonaga yuborildi.</p><button class="primary-button" id="successClose">Davom etish</button></div>`);document.querySelector('#successClose').onclick=closeModal;render()}};
+document.querySelector('#checkoutButton').onclick=()=>{
+ if(!cart.length){showToast('Savatcha bo\'sh');return}
+ openModal(`<h2 id="modalTitle">Buyurtmani tasdiqlash</h2><div class="form-grid"><label>Stol raqami<select id="checkoutTable"><option>1-stol</option><option>2-stol</option><option selected>3-stol</option><option>4-stol</option><option>5-stol</option><option>6-stol</option></select></label><label>Izoh<textarea id="checkoutNote" rows="3" placeholder="Masalan: achchiq bo'lsin"></textarea></label><div class="cart-total"><span>To‘lov:</span><strong>${document.querySelector('#cartTotal').textContent}</strong></div><button class="primary-button" id="confirmOrder">Tasdiqlash</button></div>`);
+ document.querySelector('#confirmOrder').onclick=async()=>{
+  const table=document.querySelector('#checkoutTable').value;
+  const button=document.querySelector('#confirmOrder');
+  button.disabled=true;
+  try{
+   const response=await fetch('/api/orders',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({table,items:cart.map(item=>({id:item.id,qty:item.qty}))})});
+   const data=await readAuthResponse(response);
+   cart=[];save();updateCart();closeCart();closeModal();
+   await loadRoleData();
+   openModal(`<div class="order-success"><div class="success-icon">✓</div><h2>Buyurtma qabul qilindi!</h2><p>${data.order.table} uchun buyurtma oshxonaga yuborildi.</p><button class="primary-button" id="successClose">Davom etish</button></div>`);
+   document.querySelector('#successClose').onclick=closeModal;
+  }catch(error){showToast(authErrorMessage(error));button.disabled=false}
+ };
+};
 const date=new Intl.DateTimeFormat('uz-UZ',{day:'numeric',month:'long',year:'numeric'}).format(new Date());document.querySelector('#todayDate').textContent=date.charAt(0).toUpperCase()+date.slice(1);
 render();
 // Autentifikatsiya (bcryptjs bcrypt bilan serverda parol hashlarini saqlaydi)
@@ -85,6 +99,26 @@ function authErrorMessage(error){
  return error instanceof TypeError?'Backend serveriga ulanib bo‘lmadi. Terminalda node server.js buyrug‘ini ishga tushiring.':error.message;
 }
 
+async function loadRoleData(){
+ const role=window.authUser?.role;
+ orders=[];
+ reportStats={dailyRevenue:0,ordersToday:0,customerCount:0,averageOrderValue:0};
+ try{
+  if(['ofitsiant','oshpaz','menejer'].includes(role)){
+   const response=await fetch('/api/orders',{headers:{'Cache-Control':'no-store'}});
+   orders=(await readAuthResponse(response)).orders;
+  }
+  if(role==='menejer'){
+   const response=await fetch('/api/reports',{headers:{'Cache-Control':'no-store'}});
+   reportStats=await readAuthResponse(response);
+  }
+  render();
+ }catch(error){
+  render();
+  showToast(authErrorMessage(error));
+ }
+}
+
 function setAuthMode(mode){
  authMode=mode;
  document.querySelector('#loginTab').classList.toggle('active',mode==='login');
@@ -105,12 +139,15 @@ function initials(name){return name.trim().split(/\s+/).filter(Boolean).map(v=>v
 function applyUser(user){
  window.authUser=user;
  currentRole=user.role;
+ orders=[];
+ reportStats={dailyRevenue:0,ordersToday:0,customerCount:0,averageOrderValue:0};
  document.querySelectorAll('.role-button').forEach(b=>b.classList.toggle('active',b.dataset.role===user.role));
  document.querySelector('#profileName').textContent=user.name;
  document.querySelector('#profileRole').textContent={mijoz:'Mijoz',ofitsiant:'Ofitsiant',oshpaz:'Oshpaz',menejer:'Menejer'}[user.role];
  document.querySelector('#profileAvatar').textContent=initials(user.name);
  authScreen.classList.add('hidden');
  render();
+ loadRoleData();
 }
 
 let pendingTotpId=null;let pendingGoogleLinkId=null;

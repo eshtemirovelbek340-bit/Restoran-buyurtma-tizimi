@@ -13,21 +13,48 @@ const app = express();
 const PORT = process.env.PORT || 5500;
 const DATA_DIR = path.join(__dirname, 'data');
 const USERS_FILE = path.join(DATA_DIR, 'users.json');
+const ORDERS_FILE = path.join(DATA_DIR, 'orders.json');
 
 if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR);
 if (!fs.existsSync(USERS_FILE)) fs.writeFileSync(USERS_FILE, '[]', 'utf8');
+if (!fs.existsSync(ORDERS_FILE)) {
+  fs.writeFileSync(ORDERS_FILE, JSON.stringify(createInitialOrders(), null, 2), 'utf8');
+}
 
 app.disable('x-powered-by');
 app.use(express.json({ limit: '64kb' }));
-app.use(express.static(__dirname, { index: 'index.html' }));
 
 const sessions = new Map();
 const readUsers = () => JSON.parse(fs.readFileSync(USERS_FILE, 'utf8'));
 const writeUsers = users => fs.writeFileSync(USERS_FILE, JSON.stringify(users, null, 2), 'utf8');
+const readOrders = () => JSON.parse(fs.readFileSync(ORDERS_FILE, 'utf8'));
+const writeOrders = orders => fs.writeFileSync(ORDERS_FILE, JSON.stringify(orders, null, 2), 'utf8');
+function createInitialOrders() {
+  const now = new Date().toISOString();
+  return [
+    { id: '#1001', table: '7-stol', items: 'Osh ×2, Ayran', total: 88000, status: 'cooking', time: '12:24' },
+    { id: '#1002', table: '3-stol', items: 'Manti ×1, Choy', total: 39000, status: 'new', time: '12:28' },
+    { id: '#1003', table: '10-stol', items: 'Lag‘mon ×2', total: 72000, status: 'ready', time: '12:18' },
+    { id: '#1004', table: '5-stol', items: 'Burger ×3', total: 102000, status: 'served', time: '12:05' }
+  ].map(order => ({ ...order, ownerId: null, createdAt: now }));
+}
 const cookieName = 'taomix_session';
 const oauthStateCookieName = 'taomix_oauth_state';
 const SESSION_IDLE_TIMEOUT_MS = 30 * 60 * 1000;
 const SESSION_ABSOLUTE_TIMEOUT_MS = 8 * 60 * 60 * 1000;
+const APP_ROLES = ['mijoz', 'ofitsiant', 'oshpaz', 'menejer'];
+const STAFF_ROLES = ['ofitsiant', 'oshpaz', 'menejer'];
+const ORDER_MENU_ITEMS = [
+  { id: 1, name: 'Osh', price: 38000 },
+  { id: 2, name: 'Manti', price: 32000 },
+  { id: 3, name: 'Lag‘mon', price: 36000 },
+  { id: 4, name: 'Chivapchichi', price: 42000 },
+  { id: 5, name: 'Tovuq shashlik', price: 28000 },
+  { id: 6, name: 'Burger “Taomix”', price: 34000 },
+  { id: 7, name: 'Pizza “Pesto”', price: 46000 },
+  { id: 8, name: 'Sezar salati', price: 26000 },
+  { id: 9, name: 'Limonli ichimlik', price: 12000 }
+];
 const PASSWORD_HASH_COST = 12;
 const PASSWORD_MIN_LENGTH = 10;
 const commonPasswords = new Set([
@@ -100,6 +127,38 @@ function requireRole(...roles) {
     next();
   };
 }
+
+const API_ACCESS_RULES = [
+  { method: 'POST', path: '/auth/register', public: true },
+  { method: 'POST', path: '/auth/login', public: true },
+  { method: 'POST', path: '/auth/login/totp', public: true },
+  { method: 'GET', path: '/auth/google', public: true },
+  { method: 'GET', path: '/auth/google/callback', public: true },
+  { method: 'POST', path: '/auth/google/link', public: true },
+  { method: 'POST', path: '/auth/password/forgot', public: true },
+  { method: 'POST', path: '/auth/password/reset', public: true },
+  { method: 'POST', path: '/auth/logout', public: true },
+  { method: 'GET', path: '/auth/me', roles: APP_ROLES },
+  { method: 'POST', path: '/auth/logout-all', roles: APP_ROLES },
+  { method: 'POST', path: '/auth/2fa/setup', roles: APP_ROLES },
+  { method: 'POST', path: '/auth/2fa/verify', roles: APP_ROLES },
+  { method: 'POST', path: '/auth/2fa/disable', roles: APP_ROLES },
+  { method: 'GET', path: '/orders', roles: STAFF_ROLES },
+  { method: 'POST', path: '/orders', roles: APP_ROLES },
+  { method: 'PATCH', path: /^\/orders\/[^/]+\/status$/, roles: STAFF_ROLES },
+  { method: 'POST', path: '/orders/reset', roles: ['menejer'] },
+  { method: 'GET', path: '/reports', roles: ['menejer'] }
+];
+
+app.use('/api', (req, res, next) => {
+  const rule = API_ACCESS_RULES.find(candidate => candidate.method === req.method
+    && (typeof candidate.path === 'string' ? candidate.path === req.path : candidate.path.test(req.path)));
+  if (!rule) return res.status(404).json({ error: 'API yo‘li topilmadi yoki ruxsat etilmagan' });
+  if (rule.public) return next();
+  return requireAuth(req, res, () => requireRole(...rule.roles)(req, res, next));
+});
+
+app.use(express.static(__dirname, { index: 'index.html' }));
 
 const passwordPolicy = password => typeof password === 'string'
   && password.length >= PASSWORD_MIN_LENGTH
@@ -193,7 +252,7 @@ app.post('/api/auth/login/totp', (req, res) => {
   res.json({ user: { id: user.id, name: user.name, login: user.login, role: user.role }, backupCodeUsed });
 });
 
-app.get('/api/auth/me', requireAuth, (req, res) => {
+app.get('/api/auth/me', (req, res) => {
   res.json({ user: { id: req.user.id, name: req.user.name, login: req.user.login, role: req.user.role } });
 });
 
@@ -204,12 +263,118 @@ app.post('/api/auth/logout', (req, res) => {
   res.json({ ok: true });
 });
 
-app.post('/api/auth/logout-all', requireAuth, (req, res) => {
+app.post('/api/auth/logout-all', (req, res) => {
   for (const [sessionId, session] of sessions.entries()) {
     if (session.userId === req.user.id) sessions.delete(sessionId);
   }
   setSessionCookie(res, '', 0);
   res.json({ ok: true, message: 'Barcha qurilmalardagi sessiyalar bekor qilindi' });
+});
+
+function getNextOrderStatus(role, currentStatus) {
+  const transitions = {
+    mijoz: {},
+    ofitsiant: { ready: 'served', served: 'paid' },
+    oshpaz: { new: 'cooking', cooking: 'ready' },
+    menejer: { new: 'cooking', cooking: 'ready', ready: 'served', served: 'paid' }
+  };
+  return transitions[role]?.[currentStatus] || null;
+}
+
+function orderResponse(order, role) {
+  const { ownerId, ...visibleOrder } = order;
+  return { ...visibleOrder, nextStatus: getNextOrderStatus(role, order.status) };
+}
+
+app.get('/api/orders', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ orders: readOrders().map(order => orderResponse(order, req.user.role)) });
+});
+
+app.post('/api/orders', (req, res) => {
+  const { table, items } = req.body || {};
+  if (typeof table !== 'string' || !/^[1-6]-stol$/.test(table)) {
+    return res.status(400).json({ error: 'Stol raqami noto‘g‘ri' });
+  }
+  if (!Array.isArray(items) || items.length < 1 || items.length > ORDER_MENU_ITEMS.length) {
+    return res.status(400).json({ error: 'Buyurtma tarkibi noto‘g‘ri' });
+  }
+
+  const quantities = new Map();
+  for (const item of items) {
+    const id = item?.id;
+    const quantity = item?.qty;
+    if (!Number.isSafeInteger(id) || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > 99
+      || !ORDER_MENU_ITEMS.some(menuItem => menuItem.id === id)) {
+      return res.status(400).json({ error: 'Buyurtma tarkibidagi taom yoki miqdor noto‘g‘ri' });
+    }
+    const combinedQuantity = (quantities.get(id) || 0) + quantity;
+    if (combinedQuantity > 99) return res.status(400).json({ error: 'Taom miqdori me’yordan oshdi' });
+    quantities.set(id, combinedQuantity);
+  }
+
+  const orderLines = Array.from(quantities.entries(), ([id, quantity]) => {
+    const menuItem = ORDER_MENU_ITEMS.find(item => item.id === id);
+    return { menuItem, quantity };
+  });
+  const orders = readOrders();
+  const nextNumber = orders.reduce((max, order) => {
+    const match = /^#(\d+)$/.exec(order.id);
+    return match ? Math.max(max, Number(match[1])) : max;
+  }, 1000) + 1;
+  const now = new Date();
+  const order = {
+    id: `#${nextNumber}`,
+    table,
+    items: orderLines.map(({ menuItem, quantity }) => `${menuItem.name} ×${quantity}`).join(', '),
+    total: orderLines.reduce((sum, { menuItem, quantity }) => sum + menuItem.price * quantity, 0),
+    status: 'new',
+    time: now.toLocaleTimeString('uz-UZ', { hour: '2-digit', minute: '2-digit' }),
+    ownerId: req.user.id,
+    createdAt: now.toISOString()
+  };
+  orders.unshift(order);
+  writeOrders(orders);
+  res.status(201).json({ order: orderResponse(order, req.user.role) });
+});
+
+app.patch('/api/orders/:orderId/status', (req, res) => {
+  const orders = readOrders();
+  const order = orders.find(item => item.id === req.params.orderId);
+  if (!order) return res.status(404).json({ error: 'Buyurtma topilmadi' });
+
+  const nextStatus = getNextOrderStatus(req.user.role, order.status);
+  if (!nextStatus || req.body?.status !== nextStatus) {
+    return res.status(403).json({ error: 'Bu rol buyurtmani ushbu holatga o‘tkaza olmaydi' });
+  }
+
+  order.status = nextStatus;
+  writeOrders(orders);
+  res.json({ order: orderResponse(order, req.user.role) });
+});
+
+app.post('/api/orders/reset', (req, res) => {
+  const savedOrders = readOrders().filter(order => Boolean(order.ownerId));
+  const orders = [...createInitialOrders(), ...savedOrders];
+  writeOrders(orders);
+  res.json({ ok: true, orders: orders.map(order => orderResponse(order, req.user.role)) });
+});
+
+app.get('/api/reports', (req, res) => {
+  const orders = readOrders();
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const todaysOrders = orders.filter(order => new Date(order.createdAt) >= today);
+  const paidOrders = todaysOrders.filter(order => order.status === 'paid');
+  const dailyRevenue = paidOrders.reduce((sum, order) => sum + order.total, 0);
+  const customerCount = readUsers().filter(user => user.role === 'mijoz').length;
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({
+    dailyRevenue,
+    ordersToday: todaysOrders.length,
+    customerCount,
+    averageOrderValue: paidOrders.length ? Math.round(dailyRevenue / paidOrders.length) : 0
+  });
 });
 
 const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || '';
@@ -468,7 +633,7 @@ function consumeBackupCode(user, code) {
   return true;
 }
 
-app.post('/api/auth/2fa/setup', requireAuth, async (req, res) => {
+app.post('/api/auth/2fa/setup', async (req, res) => {
   if (req.user.totpEnabled) return res.status(400).json({ error: 'TOTP allaqachon yoqilgan' });
   const secret = authenticator.generateSecret();
   const setupId = crypto.randomBytes(32).toString('hex');
@@ -481,7 +646,7 @@ app.post('/api/auth/2fa/setup', requireAuth, async (req, res) => {
   res.json({ setupId, qrDataUrl, secret });
 });
 
-app.post('/api/auth/2fa/verify', requireAuth, (req, res) => {
+app.post('/api/auth/2fa/verify', (req, res) => {
   const { setupId, code } = req.body;
   const setup = setupId && totpSetupSessions.get(setupId);
   if (!setup || setup.purpose !== 'setup' || setup.userId !== req.user.id || Date.now() - setup.createdAt > 10 * 60 * 1000) {
@@ -510,7 +675,7 @@ app.post('/api/auth/2fa/verify', requireAuth, (req, res) => {
   res.json({ ok: true, message: 'TOTP 2FA yoqildi', backupCodes: backupCodes.codes });
 });
 
-app.post('/api/auth/2fa/disable', requireAuth, async (req, res) => {
+app.post('/api/auth/2fa/disable', async (req, res) => {
   const { password } = req.body;
   if (!password || !req.user.passwordHash || !(await bcrypt.compare(password, req.user.passwordHash))) {
     return res.status(401).json({ error: 'Parol noto‘g‘ri' });
