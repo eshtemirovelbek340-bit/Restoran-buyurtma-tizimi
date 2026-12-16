@@ -25,9 +25,10 @@ Taomix — mijoz, ofitsiant, oshpaz va menejer rollari uchun responsive veb-ilov
 
 Google OAuth 2.0 **Authorization Code + PKCE** oqimi ishlatiladi:
 
+- Google authorization so'rovi `openid email profile` scope'larini so'raydi.
 - Har bir urinish uchun tasodifiy `state` va `nonce` yaratiladi.
 - PKCE `S256` usulida code challenge/code verifier bilan tekshiriladi.
-- Callbackda `state` cookie/session sessiyasida tekshiriladi va bir martalik ishlatiladi.
+- `state`, `nonce` va code verifier server xotirasidagi vaqtinchalik tranzaksiyada saqlanadi; callbackda `state` bir martalik tekshiriladi.
 - Google `id_token` **jose** kutubxonasi bilan Google JWKS imzolari, audience va issuer bo‘yicha serverda tekshiriladi.
 - Token ichidagi `nonce`, tasdiqlangan email va Google `sub` identifikatori tekshiriladi.
 - Foydalanuvchi Google orqali birinchi marta kirganda mijoz rolida yaratiladi.

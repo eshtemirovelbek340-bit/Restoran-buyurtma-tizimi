@@ -129,6 +129,7 @@ setAuthMode=function(mode){oldSetAuthMode(mode);resetTotpUi();};
 
 document.querySelector('#loginTab').onclick=()=>setAuthMode('login');
 document.querySelector('#registerTab').onclick=()=>setAuthMode('register');
+document.querySelector('#googleLogin').onclick=()=>window.location.assign('/api/auth/google');
 
 document.querySelector('#authForm').onsubmit=async e=>{
  e.preventDefault();authError.textContent='';
@@ -224,4 +225,10 @@ if(resetTokenParam){
   if(!response.ok){showToast(data.error);return}
   closeModal();showToast(data.message);
  };
+}
+const authErrorParam=new URLSearchParams(window.location.search).get('auth_error');
+if(authErrorParam){
+ authScreen.classList.remove('hidden');
+ authError.textContent=authErrorParam;
+ window.history.replaceState({},document.title,window.location.pathname);
 }
