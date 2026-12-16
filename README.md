@@ -18,6 +18,7 @@ Taomix — mijoz, ofitsiant, oshpaz va menejer rollari uchun responsive veb-ilov
 - Sessiya cookie `HttpOnly`, `Secure` va `SameSite=Strict` atributlariga ega.
 - Muvaffaqiyatli autentifikatsiyada yangi sessiya ID beriladi va avvalgi ID bekor qilinadi.
 - Sessiya 30 daqiqa harakatsizlikdan keyin yoki kirishdan 8 soat o‘tib (faollikdan qat'i nazar) tugaydi.
+- Hisob sozlamalaridan joriy qurilmadan yoki barcha qurilmalardan chiqish mumkin; barcha qurilmalardan chiqish serverdagi foydalanuvchining barcha sessiyalarini bekor qiladi.
 - Yangi parol uchun kamida 10 belgi, harf va raqam talab qilinadi; keng tarqalgan parollar ro'yxatdagilari rad etiladi. Avvaldan mavjud hisoblar eski paroli bilan tizimga kira oladi.
 - Login va parol noto'g'ri bo'lsa umumiy xato xabari beriladi.
 

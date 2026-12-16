@@ -213,7 +213,7 @@ document.querySelector('#forgotPassword').onclick=async()=>{
 
 document.querySelector('.profile .icon-button').onclick=async()=>{
  if(!window.authUser){return}
- openModal(`<h2 id="modalTitle">Hisob xavfsizligi</h2><div class="form-grid"><p class="security-note">Google Authenticator yoki mos TOTP ilovasi yordamida vaqtga asoslangan kodlardan foydalaning.</p><button class="primary-button" id="setupTotp">TOTP 2FA sozlash</button><button class="category-chip" id="logoutButton" style="width:100%">Hisobdan chiqish</button></div>`);
+ openModal(`<h2 id="modalTitle">Hisob xavfsizligi</h2><div class="form-grid"><p class="security-note">Google Authenticator yoki mos TOTP ilovasi yordamida vaqtga asoslangan kodlardan foydalaning.</p><button type="button" class="primary-button" id="setupTotp">TOTP 2FA sozlash</button><button type="button" class="category-chip" id="logoutButton" style="width:100%">Ushbu qurilmadan chiqish</button><button type="button" class="category-chip" id="logoutAllButton" style="width:100%">Barcha qurilmalardan chiqish</button></div>`);
  document.querySelector('#setupTotp').onclick=async()=>{
   const response=await fetch('/api/auth/2fa/setup',{method:'POST'});
   const data=await response.json();
@@ -234,9 +234,15 @@ document.querySelector('.profile .icon-button').onclick=async()=>{
    document.querySelector('#closeBackupCodes').onclick=closeModal;
   };
  };
- document.querySelector('#logoutButton').onclick=async()=>{
-  await fetch('/api/auth/logout',{method:'POST'});window.authUser=null;closeModal();authScreen.classList.remove('hidden');setAuthMode('login');
+ const logout=async endpoint=>{
+  try{
+   const response=await fetch(endpoint,{method:'POST'});
+   await readAuthResponse(response);
+   window.authUser=null;closeModal();authScreen.classList.remove('hidden');setAuthMode('login');
+  }catch(error){showToast(authErrorMessage(error))}
  };
+ document.querySelector('#logoutButton').onclick=()=>logout('/api/auth/logout');
+ document.querySelector('#logoutAllButton').onclick=()=>logout('/api/auth/logout-all');
 };
 const totpRequiredParam=new URLSearchParams(window.location.search).get('totp_required');
 if(totpRequiredParam){pendingTotpId=totpRequiredParam;document.querySelector('#totpField').hidden=false;document.querySelector('#authPassword').disabled=true;document.querySelector('#authSubmit').textContent='2FA kodini tasdiqlash';document.querySelector('#authSubmit').dataset.totp='true';window.history.replaceState({},document.title,window.location.pathname)}

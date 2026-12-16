@@ -204,6 +204,14 @@ app.post('/api/auth/logout', (req, res) => {
   res.json({ ok: true });
 });
 
+app.post('/api/auth/logout-all', requireAuth, (req, res) => {
+  for (const [sessionId, session] of sessions.entries()) {
+    if (session.userId === req.user.id) sessions.delete(sessionId);
+  }
+  setSessionCookie(res, '', 0);
+  res.json({ ok: true, message: 'Barcha qurilmalardagi sessiyalar bekor qilindi' });
+});
+
 const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || '';
 const GOOGLE_CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET || '';
 const GOOGLE_REDIRECT_URI = process.env.GOOGLE_REDIRECT_URI || `http://localhost:${PORT}/api/auth/google/callback`;
