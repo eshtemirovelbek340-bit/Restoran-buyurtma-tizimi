@@ -50,7 +50,7 @@ npm start
 
 ## A5: Brute-force, TOTP 2FA va parol tiklash
 
-- Login urinishlari IP + login bo‘yicha sanaladi.
+- Login va TOTP kod urinishlari server aniqlagan IP + login bo‘yicha sanaladi; mijoz yuborgan `X-Forwarded-For` manziliga ishonilmaydi.
 - 5 ta xato urinishdan keyin hisob/login 15 daqiqaga vaqtinchalik bloklanadi.
 - TOTP 2FA autentifikator ilovasi orqali QR kod bilan yoqiladi.
 - TOTP kodi loginning ikkinchi bosqichi sifatida 5 daqiqalik pending sessiyada tekshiriladi.

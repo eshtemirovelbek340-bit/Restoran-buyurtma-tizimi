@@ -141,10 +141,21 @@ app.post('/api/auth/login/totp', (req, res) => {
   }
 
   const user = readUsers().find(u => u.id === pending.userId);
-  if (!user?.totpEnabled || !authenticator.check(String(code || '').replace(/\s/g, ''), user.totpSecret)) {
+  if (!user?.totpEnabled) {
     return res.status(401).json({ error: 'TOTP kodi noto‘g‘ri' });
   }
 
+  const limit = canAttempt(req, user.login);
+  if (!limit.allowed) {
+    res.setHeader('Retry-After', String(limit.retryAfter));
+    return res.status(429).json({ error: 'Juda ko‘p muvaffaqiyatsiz urinish. 15 daqiqadan keyin qayta urinib ko‘ring', retryAfter: limit.retryAfter });
+  }
+  if (!authenticator.check(String(code || '').replace(/\s/g, ''), user.totpSecret)) {
+    recordFailedAttempt(req, user.login);
+    return res.status(401).json({ error: 'TOTP kodi noto‘g‘ri' });
+  }
+
+  clearAttempts(req, user.login);
   totpSetupSessions.delete(pendingId);
   setSession(req, res, user);
   res.json({ user: { id: user.id, name: user.name, login: user.login, role: user.role } });
@@ -357,7 +368,7 @@ const MAX_LOGIN_ATTEMPTS = 5;
 const LOCK_MS = 15 * 60 * 1000;
 
 function getClientIp(req) {
-  return (req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'unknown').toString().split(',')[0].trim();
+  return req.ip || req.socket.remoteAddress || 'unknown';
 }
 
 function attemptKey(req, login) {
@@ -369,7 +380,7 @@ function canAttempt(req, login) {
   const record = loginAttempts.get(key);
   if (!record) return { allowed: true };
   if (record.until > Date.now()) return { allowed: false, retryAfter: Math.ceil((record.until - Date.now()) / 1000) };
-  loginAttempts.delete(key);
+  if (record.until) loginAttempts.delete(key);
   return { allowed: true };
 }
 
@@ -413,10 +424,17 @@ app.post('/api/auth/2fa/verify', requireAuth, (req, res) => {
   if (!setup || setup.purpose !== 'setup' || setup.userId !== req.user.id || Date.now() - setup.createdAt > 10 * 60 * 1000) {
     return res.status(400).json({ error: '2FA sozlash sessiyasi noto‘g‘ri yoki muddati tugagan' });
   }
+  const limit = canAttempt(req, req.user.login);
+  if (!limit.allowed) {
+    res.setHeader('Retry-After', String(limit.retryAfter));
+    return res.status(429).json({ error: 'Juda ko‘p muvaffaqiyatsiz urinish. 15 daqiqadan keyin qayta urinib ko‘ring', retryAfter: limit.retryAfter });
+  }
   if (!authenticator.check(String(code || '').replace(/\s/g, ''), setup.secret)) {
+    recordFailedAttempt(req, req.user.login);
     return res.status(401).json({ error: 'TOTP kodi noto‘g‘ri' });
   }
 
+  clearAttempts(req, req.user.login);
   const users = readUsers();
   const user = users.find(u => u.id === req.user.id);
   user.totpSecret = setup.secret;
