@@ -15,7 +15,7 @@ Taomix — mijoz, ofitsiant, oshpaz va menejer rollari uchun responsive veb-ilov
 - Parollar **bcrypt** bilan 12 raundli cost (`bcryptjs`) yordamida hashlanadi.
 - Oddiy matnli parol ma'lumotlar bazasida saqlanmaydi.
 - Ro'yxatdan o'tish va parolni tiklash bcrypt cost `12` dan foydalanadi; SHA-256 faqat parolni tiklash tokeni uchun ishlatiladi, parol uchun emas.
-- HTTP-only, `SameSite=Strict` cookie orqali sessiya boshqariladi.
+- Sessiya cookie `HttpOnly`, `Secure` va `SameSite=Strict` atributlariga ega.
 - Yangi parol uchun kamida 10 belgi, harf va raqam talab qilinadi; keng tarqalgan parollar ro'yxatdagilari rad etiladi. Avvaldan mavjud hisoblar eski paroli bilan tizimga kira oladi.
 - Login va parol noto'g'ri bo'lsa umumiy xato xabari beriladi.
 
@@ -28,7 +28,7 @@ Google OAuth 2.0 **Authorization Code + PKCE** oqimi ishlatiladi:
 - Google authorization so'rovi `openid email profile` scope'larini so'raydi.
 - Har bir urinish uchun tasodifiy `state` va `nonce` yaratiladi.
 - PKCE `S256` usulida code challenge/code verifier bilan tekshiriladi.
-- `state`, `nonce` va code verifier server xotirasidagi vaqtinchalik tranzaksiyada saqlanadi; `HttpOnly`, `SameSite=Lax` cookie bilan callbackdagi `state` solishtirilib, bir martalik tekshiriladi.
+- `state`, `nonce` va code verifier server xotirasidagi vaqtinchalik tranzaksiyada saqlanadi; `HttpOnly`, `Secure`, `SameSite=Lax` cookie bilan callbackdagi `state` solishtirilib, bir martalik tekshiriladi.
 - Google `id_token` serverda **jose** va Google JWKS yordamida imzo, `iss`, `aud` va amal qilish muddati (`exp`) bo‘yicha tekshiriladi; `exp` claim mavjud bo‘lishi ham talab qilinadi.
 - Token ichidagi `nonce`, `email_verified` va Google `sub` identifikatori ham tekshiriladi.
 - Bir xil emaildagi parol hisobiga Google hisobini bog'lash uchun Google emaili tasdiqlangan bo'lishi va mavjud hisob paroli qayta kiritilishi shart.

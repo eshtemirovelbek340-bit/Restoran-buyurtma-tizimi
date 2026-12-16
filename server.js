@@ -43,14 +43,13 @@ function readCookie(req, name = cookieName) {
 }
 
 function clearOAuthStateCookie(res) {
-  const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
-  res.append('Set-Cookie', `${oauthStateCookieName}=; HttpOnly; SameSite=Lax; Path=/api/auth/google/callback; Max-Age=0${secure}`);
+  res.append('Set-Cookie', `${oauthStateCookieName}=; HttpOnly; Secure; SameSite=Lax; Path=/api/auth/google/callback; Max-Age=0`);
 }
 
 function setSession(req, res, user) {
   const id = crypto.randomBytes(32).toString('hex');
   sessions.set(id, { userId: user.id, role: user.role, createdAt: Date.now() });
-  res.setHeader('Set-Cookie', `${cookieName}=${encodeURIComponent(id)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=28800${process.env.NODE_ENV === 'production' ? '; Secure' : ''}`);
+  res.setHeader('Set-Cookie', `${cookieName}=${encodeURIComponent(id)}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=28800`);
 }
 
 function currentUser(req) {
@@ -173,7 +172,7 @@ app.get('/api/auth/me', requireAuth, (req, res) => {
 app.post('/api/auth/logout', (req, res) => {
   const id = readCookie(req);
   if (id) sessions.delete(id);
-  res.setHeader('Set-Cookie', `${cookieName}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0`);
+  res.setHeader('Set-Cookie', `${cookieName}=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0`);
   res.json({ ok: true });
 });
 
@@ -204,8 +203,7 @@ app.get('/api/auth/google', (req, res) => {
 
   oauthTransactions.set(state, { nonce, codeVerifier, createdAt: Date.now() });
   setTimeout(() => oauthTransactions.delete(state), 10 * 60 * 1000);
-  const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
-  res.setHeader('Set-Cookie', `${oauthStateCookieName}=${state}; HttpOnly; SameSite=Lax; Path=/api/auth/google/callback; Max-Age=600${secure}`);
+  res.setHeader('Set-Cookie', `${oauthStateCookieName}=${state}; HttpOnly; Secure; SameSite=Lax; Path=/api/auth/google/callback; Max-Age=600`);
 
   const params = new URLSearchParams({
     client_id: GOOGLE_CLIENT_ID,
