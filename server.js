@@ -25,6 +25,7 @@ const sessions = new Map();
 const readUsers = () => JSON.parse(fs.readFileSync(USERS_FILE, 'utf8'));
 const writeUsers = users => fs.writeFileSync(USERS_FILE, JSON.stringify(users, null, 2), 'utf8');
 const cookieName = 'taomix_session';
+const PASSWORD_HASH_COST = 12;
 
 function readCookie(req) {
   const header = req.headers.cookie || '';
@@ -71,7 +72,7 @@ app.post('/api/auth/register', async (req, res) => {
     const normalizedLogin = String(login).trim().toLowerCase().replace(/^@/, '');
     if (users.some(u => u.login === normalizedLogin)) return res.status(409).json({ error: 'Bu login band' });
 
-    const passwordHash = await bcrypt.hash(password, 12);
+    const passwordHash = await bcrypt.hash(password, PASSWORD_HASH_COST);
     const user = { id: crypto.randomUUID(), name: String(name).trim(), login: normalizedLogin, passwordHash, role: 'mijoz', createdAt: new Date().toISOString() };
     users.push(user);
     writeUsers(users);
@@ -385,7 +386,7 @@ app.post('/api/auth/password/reset', async (req, res) => {
   const user = users.find(u => u.id === record.userId);
   if (!user) return res.status(400).json({ error: 'Foydalanuvchi topilmadi' });
 
-  user.passwordHash = await bcrypt.hash(password, 12);
+  user.passwordHash = await bcrypt.hash(password, PASSWORD_HASH_COST);
   delete user.totpSecret;
   delete user.totpEnabled;
   writeUsers(users);

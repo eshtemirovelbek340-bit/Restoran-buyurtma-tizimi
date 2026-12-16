@@ -14,6 +14,7 @@ Taomix — mijoz, ofitsiant, oshpaz va menejer rollari uchun responsive veb-ilov
 - Login/parol orqali ro'yxatdan o'tish va kirish.
 - Parollar **bcrypt** bilan 12 raundli cost (`bcryptjs`) yordamida hashlanadi.
 - Oddiy matnli parol ma'lumotlar bazasida saqlanmaydi.
+- Ro'yxatdan o'tish va parolni tiklash bcrypt cost `12` dan foydalanadi; SHA-256 faqat parolni tiklash tokeni uchun ishlatiladi, parol uchun emas.
 - HTTP-only, `SameSite=Strict` cookie orqali sessiya boshqariladi.
 - Parol uchun kamida 8 belgi, harf va raqam talab qilinadi.
 - Login va parol noto'g'ri bo'lsa umumiy xato xabari beriladi.
