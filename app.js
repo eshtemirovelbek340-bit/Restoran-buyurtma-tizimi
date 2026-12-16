@@ -72,6 +72,18 @@ const authTitle=document.querySelector('#authTitle');
 const authSubtitle=document.querySelector('#authSubtitle');
 const authError=document.querySelector('#authError');
 
+async function readAuthResponse(response){
+ const contentType=response.headers.get('content-type')||'';
+ if(!contentType.includes('application/json'))throw new Error('Backend javob bermadi. Terminalda node server.js buyrug‘ini ishga tushiring va http://localhost:5500 manzilini oching.');
+ const data=await response.json();
+ if(!response.ok)throw new Error(data.error||`Server xatosi (${response.status})`);
+ return data;
+}
+
+function authErrorMessage(error){
+ return error instanceof TypeError?'Backend serveriga ulanib bo‘lmadi. Terminalda node server.js buyrug‘ini ishga tushiring.':error.message;
+}
+
 function setAuthMode(mode){
  authMode=mode;
  document.querySelector('#loginTab').classList.toggle('active',mode==='login');
@@ -121,10 +133,9 @@ document.querySelector('#authForm').onsubmit=async e=>{
   const code=document.querySelector('#authTotp').value.trim();
   try{
    const response=await fetch('/api/auth/login/totp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pendingId:pendingTotpId,code})});
-   const data=await response.json();
-   if(!response.ok)throw new Error(data.error||'2FA tasdiqlanmadi');
+   const data=await readAuthResponse(response);
    resetTotpUi();applyUser(data.user);showToast('Xavfsiz kirildi');
-  }catch(error){authError.textContent=error.message}
+  }catch(error){authError.textContent=authErrorMessage(error)}
   return;
  }
 
@@ -140,8 +151,7 @@ document.querySelector('#authForm').onsubmit=async e=>{
  try{
   const endpoint=authMode==='login'?'login':'register';
   const response=await fetch(`/api/auth/${endpoint}`,{method:'POST',headers:{'Content-Type':'application/json','Cache-Control':'no-store'},body:JSON.stringify(body)});
-  const data=await response.json();
-  if(!response.ok)throw new Error(data.error||'Xatolik yuz berdi');
+  const data=await readAuthResponse(response);
   if(data.requiresTotp){
    pendingTotpId=data.pendingId;
    document.querySelector('#totpField').hidden=false;
@@ -152,8 +162,18 @@ document.querySelector('#authForm').onsubmit=async e=>{
    return;
   }
   applyUser(data.user);showToast(authMode==='login'?'Xush kelibsiz!':'Hisob muvaffaqiyatli yaratildi');
- }catch(error){authError.textContent=error.message}
+ }catch(error){authError.textContent=authErrorMessage(error)}
 };
+
+async function restoreAuthSession(){
+ try{
+  const response=await fetch('/api/auth/me',{headers:{'Cache-Control':'no-store'}});
+  if(response.status===401)return;
+  const data=await readAuthResponse(response);
+  applyUser(data.user);
+ }catch(error){authError.textContent=authErrorMessage(error)}
+}
+restoreAuthSession();
 
 document.querySelector('#forgotPassword').onclick=async()=>{
  const login=document.querySelector('#authLogin').value.trim();

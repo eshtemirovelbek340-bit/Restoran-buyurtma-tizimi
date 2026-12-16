@@ -73,9 +73,9 @@ Node.js o'rnatilgandan keyin:
 
 ```powershell
 npm install
-npm start
+node server.js
 ```
 
-Brauzerda `http://localhost:5500` manzilini oching.
+Brauzerda `http://localhost:5500` manzilini oching. Ilova va autentifikatsiya API bir serverda ishlaydi; `index.html`ni bevosita ochmang va Live Server ishlatmang. PowerShell’da `npm start` buyrug‘i execution policy sabab bloklansa, `node server.js` backendni to‘g‘ridan-to‘g‘ri ishga tushiradi.
 
 Demo ma'lumotlari `localStorage`da saqlanadi. Foydalanuvchilar `data/users.json` faylida saqlanadi; bu fayl Gitga qo'shilmasligi uchun `.gitignore`ga kiritilgan.
