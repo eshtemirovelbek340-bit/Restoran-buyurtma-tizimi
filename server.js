@@ -26,6 +26,14 @@ const readUsers = () => JSON.parse(fs.readFileSync(USERS_FILE, 'utf8'));
 const writeUsers = users => fs.writeFileSync(USERS_FILE, JSON.stringify(users, null, 2), 'utf8');
 const cookieName = 'taomix_session';
 const PASSWORD_HASH_COST = 12;
+const PASSWORD_MIN_LENGTH = 10;
+const commonPasswords = new Set([
+  'password123', 'password123!', 'p@ssw0rd123', 'qwerty12345', 'qwertyuiop',
+  '1234567890', '12345678910', '1111111111', '0000000000', 'abcdefghij',
+  'abc123456789', 'admin123456', 'welcome1234', 'letmein1234', 'iloveyou123',
+  'sunshine123', 'monkey12345', 'dragon12345', 'football123', 'zaq12wsx34',
+  'password2024', 'password2025', 'password2026', 'toshkent1234', 'uzbekistan1'
+]);
 
 function readCookie(req) {
   const header = req.headers.cookie || '';
@@ -60,13 +68,18 @@ function requireRole(...roles) {
   };
 }
 
-const passwordPolicy = password => typeof password === 'string' && password.length >= 8 && /[A-Za-z]/.test(password) && /\d/.test(password);
+const passwordPolicy = password => typeof password === 'string'
+  && password.length >= PASSWORD_MIN_LENGTH
+  && /[A-Za-z]/.test(password)
+  && /\d/.test(password)
+  && !commonPasswords.has(password.toLowerCase());
+const passwordPolicyMessage = 'Parol kamida 10 belgi, harf va raqamdan iborat bo‘lsin hamda keng tarqalgan parollar ro‘yxatida bo‘lmasin';
 
 app.post('/api/auth/register', async (req, res) => {
   try {
     const { name, login, password } = req.body;
     if (!name || !login || !password) return res.status(400).json({ error: 'Barcha maydonlarni to‘ldiring' });
-    if (!passwordPolicy(password)) return res.status(400).json({ error: 'Parol kamida 8 belgidan, harf va raqamdan iborat bo‘lsin' });
+    if (!passwordPolicy(password)) return res.status(400).json({ error: passwordPolicyMessage });
 
     const users = readUsers();
     const normalizedLogin = String(login).trim().toLowerCase().replace(/^@/, '');
@@ -376,7 +389,8 @@ app.post('/api/auth/password/forgot', async (req, res) => {
 
 app.post('/api/auth/password/reset', async (req, res) => {
   const { token, password } = req.body;
-  if (!token || !passwordPolicy(password)) return res.status(400).json({ error: 'Yangi parol siyosatga mos emas' });
+  if (!token) return res.status(400).json({ error: 'Tiklash havolasi noto‘g‘ri yoki muddati tugagan' });
+  if (!passwordPolicy(password)) return res.status(400).json({ error: passwordPolicyMessage });
 
   const record = resetTokens.get(sha256Text(token));
   resetTokens.delete(sha256Text(token));

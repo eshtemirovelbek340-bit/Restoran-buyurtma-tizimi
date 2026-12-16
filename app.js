@@ -91,7 +91,10 @@ function setAuthMode(mode){
  document.querySelector('#registerTab').classList.toggle('active',mode==='register');
  document.querySelector('#nameField').hidden=mode==='login';
  document.querySelector('#roleField').hidden=mode==='login';
- document.querySelector('#authPassword').autocomplete=mode==='login'?'current-password':'new-password';
+ const passwordInput=document.querySelector('#authPassword');
+ passwordInput.autocomplete=mode==='login'?'current-password':'new-password';
+ passwordInput.minLength=mode==='login'?8:10;
+ passwordInput.placeholder=mode==='login'?'Parolingiz':'Kamida 10 belgi, harf va raqam';
  authTitle.textContent=mode==='login'?'Tizimga kirish':'Yangi hisob yaratish';
  authSubtitle.textContent=mode==='login'?'Hisobingiz bilan davom eting':'Restoran tizimiga qo‘shiling';
  document.querySelector('#authSubmit').textContent=mode==='login'?'Kirish':'Ro‘yxatdan o‘tish';
@@ -144,7 +147,7 @@ document.querySelector('#authForm').onsubmit=async e=>{
  const password=document.querySelector('#authPassword').value;
  if(authMode==='register'){
   if(!document.querySelector('#authName').value.trim()){authError.textContent='Ism va familiyani kiriting';return}
-  if(password.length<8||!/[A-Za-z]/.test(password)||!/\d/.test(password)){authError.textContent='Parol kamida 8 belgi, harf va raqamdan iborat bo‘lsin';return}
+  if(password.length<10||!/[A-Za-z]/.test(password)||!/\d/.test(password)){authError.textContent='Parol kamida 10 belgi, harf va raqamdan iborat bo‘lsin';return}
  }
  const body={login,password};
  if(authMode==='register')body.name=document.querySelector('#authName').value.trim(),body.role='mijoz';
@@ -212,9 +215,10 @@ if(totpRequiredParam){pendingTotpId=totpRequiredParam;document.querySelector('#t
 const resetTokenParam=new URLSearchParams(window.location.search).get('reset_token');
 if(resetTokenParam){
  window.history.replaceState({},document.title,window.location.pathname);
- openModal(`<h2 id="modalTitle">Yangi parol o‘rnatish</h2><div class="form-grid"><label>Yangi parol<input id="newResetPassword" type="password" minlength="8" autocomplete="new-password"></label><button class="primary-button" id="confirmPasswordReset">Parolni yangilash</button></div>`);
+ openModal(`<h2 id="modalTitle">Yangi parol o‘rnatish</h2><div class="form-grid"><label>Yangi parol<input id="newResetPassword" type="password" minlength="10" autocomplete="new-password" placeholder="Kamida 10 belgi"></label><button class="primary-button" id="confirmPasswordReset">Parolni yangilash</button></div>`);
  document.querySelector('#confirmPasswordReset').onclick=async()=>{
   const password=document.querySelector('#newResetPassword').value;
+  if(password.length<10||!/[A-Za-z]/.test(password)||!/\d/.test(password)){showToast('Parol kamida 10 belgi, harf va raqamdan iborat bo‘lsin');return}
   const response=await fetch('/api/auth/password/reset',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:resetTokenParam,password})});
   const data=await response.json();
   if(!response.ok){showToast(data.error);return}

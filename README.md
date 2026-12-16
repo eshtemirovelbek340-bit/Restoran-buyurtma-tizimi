@@ -16,7 +16,7 @@ Taomix — mijoz, ofitsiant, oshpaz va menejer rollari uchun responsive veb-ilov
 - Oddiy matnli parol ma'lumotlar bazasida saqlanmaydi.
 - Ro'yxatdan o'tish va parolni tiklash bcrypt cost `12` dan foydalanadi; SHA-256 faqat parolni tiklash tokeni uchun ishlatiladi, parol uchun emas.
 - HTTP-only, `SameSite=Strict` cookie orqali sessiya boshqariladi.
-- Parol uchun kamida 8 belgi, harf va raqam talab qilinadi.
+- Yangi parol uchun kamida 10 belgi, harf va raqam talab qilinadi; keng tarqalgan parollar ro'yxatdagilari rad etiladi. Avvaldan mavjud hisoblar eski paroli bilan tizimga kira oladi.
 - Login va parol noto'g'ri bo'lsa umumiy xato xabari beriladi.
 
 > Xodim rollari (`ofitsiant`, `oshpaz`, `menejer`) o‘quv/demo uchun server kodini boshqaruvchi administrator tomonidan berilishi kerak. Jamoat ro'yxatdan o'tishi faqat mijoz rolini yaratadi.
