@@ -147,7 +147,9 @@ const API_ACCESS_RULES = [
   { method: 'POST', path: '/orders', roles: APP_ROLES },
   { method: 'PATCH', path: /^\/orders\/[^/]+\/status$/, roles: STAFF_ROLES },
   { method: 'POST', path: '/orders/reset', roles: ['menejer'] },
-  { method: 'GET', path: '/reports', roles: ['menejer'] }
+  { method: 'GET', path: '/reports', roles: ['menejer'] },
+  { method: 'GET', path: '/users', roles: ['menejer'] },
+  { method: 'PATCH', path: /^\/users\/[^/]+\/role$/, roles: ['menejer'] }
 ];
 
 app.use('/api', (req, res, next) => {
@@ -385,6 +387,49 @@ app.get('/api/reports', (req, res) => {
     ordersToday: todaysOrders.length,
     customerCount,
     averageOrderValue: paidOrders.length ? Math.round(dailyRevenue / paidOrders.length) : 0
+  });
+});
+
+app.get('/api/users', (req, res) => {
+  const users = readUsers().map(user => ({
+    id: user.id,
+    name: user.name,
+    login: user.login,
+    role: user.role,
+    createdAt: user.createdAt
+  }));
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ users });
+});
+
+app.patch('/api/users/:userId/role', (req, res) => {
+  const { role } = req.body || {};
+  if (!APP_ROLES.includes(role)) {
+    return res.status(400).json({ error: 'Rol noto‘g‘ri' });
+  }
+  if (req.params.userId === req.user.id) {
+    return res.status(403).json({ error: 'O‘zingizning rolingizni o‘zgartira olmaysiz' });
+  }
+
+  const users = readUsers();
+  const target = users.find(user => user.id === req.params.userId);
+  if (!target) return res.status(404).json({ error: 'Foydalanuvchi topilmadi' });
+
+  target.role = role;
+  writeUsers(users);
+
+  for (const [sessionId, session] of sessions.entries()) {
+    if (session.userId === target.id) session.role = role;
+  }
+
+  res.json({
+    user: {
+      id: target.id,
+      name: target.name,
+      login: target.login,
+      role: target.role,
+      createdAt: target.createdAt
+    }
   });
 });
 

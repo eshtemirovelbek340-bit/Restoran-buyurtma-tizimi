@@ -12,6 +12,7 @@ const foods=[
 let cart=JSON.parse(localStorage.getItem('taomix-cart')||'[]');
 let orders=[];
 let reportStats={dailyRevenue:0,ordersToday:0,customerCount:0,averageOrderValue:0};
+let managedUsers=[];
 let currentRole='mijoz';let activeCategory='Hammasi';
 localStorage.removeItem('taomix-orders');
 const app=document.querySelector('#app');
@@ -46,10 +47,14 @@ function renderChef(){
 }
 function renderManager(){
  document.querySelector('#pageTitle').textContent='Boshqaruv paneli';
- app.innerHTML=`<section><div class="stats-grid"><div class="stat-card"><span>Bugungi tushum</span><strong>${fmt(reportStats.dailyRevenue)}</strong></div><div class="stat-card"><span>Buyurtmalar</span><strong>${reportStats.ordersToday}</strong></div><div class="stat-card"><span>Mijozlar</span><strong>${reportStats.customerCount}</strong></div><div class="stat-card"><span>O'rtacha chek</span><strong>${fmt(reportStats.averageOrderValue)}</strong></div></div><div class="panel"><div class="panel-title"><h2>So‘nggi buyurtmalar</h2><button class="category-chip" id="resetDemo">Demo reset</button></div><div class="orders-list">${orderRows()}</div></div></section>`;bindOrderActions();document.querySelector('#resetDemo').onclick=async()=>{try{const response=await fetch('/api/orders/reset',{method:'POST'});const data=await readAuthResponse(response);orders=data.orders;await loadRoleData();showToast('Demo buyurtmalar tiklandi')}catch(error){showToast(authErrorMessage(error))}};
+ app.innerHTML=`<section><div class="stats-grid"><div class="stat-card"><span>Bugungi tushum</span><strong>${fmt(reportStats.dailyRevenue)}</strong></div><div class="stat-card"><span>Buyurtmalar</span><strong>${reportStats.ordersToday}</strong></div><div class="stat-card"><span>Mijozlar</span><strong>${reportStats.customerCount}</strong></div><div class="stat-card"><span>O'rtacha chek</span><strong>${fmt(reportStats.averageOrderValue)}</strong></div></div><div class="panel"><div class="panel-title"><h2>Foydalanuvchilar va rollar</h2><span class="status served">${managedUsers.length} ta</span></div><div class="orders-list">${managedUsers.map(user=>`<div class="order-row"><div class="order-details"><strong>${escapeHtml(user.name)}</strong><small>${escapeHtml(user.login)}</small></div><select class="action-select" data-role-user-id="${escapeHtml(user.id)}" ${user.id===window.authUser?.id?'disabled':''}>${APP_ROLE_OPTIONS.map(role=>`<option value="${role}" ${user.role===role?'selected':''}>${ROLE_NAMES[role]}</option>`).join('')}</select>${user.id===window.authUser?.id?'<span class="status served">Siz</span>':'<button class="action-select" data-save-role="${escapeHtml(user.id)}">Saqlash</button>'}</div>`).join('')}</div></div><div class="panel" style="margin-top:24px"><div class="panel-title"><h2>So‘nggi buyurtmalar</h2><button class="category-chip" id="resetDemo">Demo reset</button></div><div class="orders-list">${orderRows()}</div></div></section>`;bindOrderActions();bindRoleActions();document.querySelector('#resetDemo').onclick=async()=>{try{const response=await fetch('/api/orders/reset',{method:'POST'});const data=await readAuthResponse(response);orders=data.orders;await loadRoleData();showToast('Demo buyurtmalar tiklandi')}catch(error){showToast(authErrorMessage(error))}};
 }
 function orderRows(){return orders.map(o=>`<div class="order-row"><div class="order-id">${o.id}<small style="display:block;color:#9aa1af">${o.time}</small></div><div class="order-details">${o.items}<small>${o.table} · ${fmt(o.total)}</small></div><span class="status ${o.status}">${statusNames[o.status]}</span>${o.nextStatus?`<button class="action-select" data-order-id="${o.id}" data-next-status="${o.nextStatus}">${{cooking:'Tayyorlashga ol',ready:'Tayyor qildi',served:'Topshirish',paid:'To‘lov qildi'}[o.nextStatus]}</button>`:''}<span class="status paid">Aktiv</span></div>`).join('')}
 function bindOrderActions(){document.querySelectorAll('[data-order-id]').forEach(button=>button.onclick=async()=>{try{const response=await fetch(`/api/orders/${encodeURIComponent(button.dataset.orderId)}/status`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({status:button.dataset.nextStatus})});await readAuthResponse(response);await loadRoleData();showToast(`${button.dataset.orderId} holati yangilandi`)}catch(error){showToast(authErrorMessage(error))}})}
+const APP_ROLE_OPTIONS=['mijoz','ofitsiant','oshpaz','menejer'];
+const ROLE_NAMES={mijoz:'Mijoz',ofitsiant:'Ofitsiant',oshpaz:'Oshpaz',menejer:'Menejer'};
+function escapeHtml(value){return String(value).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[ch])}
+function bindRoleActions(){document.querySelectorAll('[data-save-role]').forEach(button=>button.onclick=async()=>{const userId=button.dataset.saveRole;const select=document.querySelector(`[data-role-user-id="${CSS.escape(userId)}"]`);try{const response=await fetch(`/api/users/${encodeURIComponent(userId)}/role`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({role:select.value})});const data=await readAuthResponse(response);const index=managedUsers.findIndex(user=>user.id===userId);if(index>=0)managedUsers[index]=data.user;render();showToast(`${data.user.name} roli yangilandi`)}catch(error){showToast(authErrorMessage(error))}})}
 function addToCart(id){const food=foods.find(f=>f.id===id);const item=cart.find(i=>i.id===id);item?item.qty++:cart.push({id,name:food.name,emoji:food.emoji,price:food.price,qty:1});save();updateCart();showToast(`${food.name} savatchaga qo'shildi`)}
 function updateCart(){const count=cart.reduce((a,i)=>a+i.qty,0);document.querySelector('#cartCount').textContent=count;const total=cart.reduce((a,i)=>a+i.price*i.qty,0);document.querySelector('#cartTotal').textContent=fmt(total);document.querySelector('#cartItems').innerHTML=cart.length?cart.map(i=>`<div class="cart-item"><div class="cart-item-icon">${i.emoji}</div><div><h4>${i.name}</h4><small>${fmt(i.price)}</small></div><div class="qty"><button data-minus="${i.id}">−</button><b>${i.qty}</b><button data-plus="${i.id}">+</button></div></div>`).join(''):'<div class="cart-empty"><span>🛒</span>Hozircha savatcha bo‘sh</div>';document.querySelectorAll('[data-plus]').forEach(b=>b.onclick=()=>{cart.find(i=>i.id===+b.dataset.plus).qty++;save();updateCart()});document.querySelectorAll('[data-minus]').forEach(b=>b.onclick=()=>{const i=cart.find(x=>x.id===+b.dataset.minus);i.qty--;if(i.qty<=0)cart=cart.filter(x=>x.id!==i.id);save();updateCart()});}
 function openCart(){document.querySelector('#cartDrawer').classList.add('open');document.querySelector('#overlay').classList.add('open')}
@@ -103,6 +108,7 @@ async function loadRoleData(){
  const role=window.authUser?.role;
  orders=[];
  reportStats={dailyRevenue:0,ordersToday:0,customerCount:0,averageOrderValue:0};
+ managedUsers=[];
  try{
   if(['mijoz','ofitsiant','oshpaz','menejer'].includes(role)){
    const response=await fetch('/api/orders',{headers:{'Cache-Control':'no-store'}});
@@ -111,6 +117,8 @@ async function loadRoleData(){
   if(role==='menejer'){
    const response=await fetch('/api/reports',{headers:{'Cache-Control':'no-store'}});
    reportStats=await readAuthResponse(response);
+   const usersResponse=await fetch('/api/users',{headers:{'Cache-Control':'no-store'}});
+   managedUsers=(await readAuthResponse(usersResponse)).users;
   }
   render();
  }catch(error){

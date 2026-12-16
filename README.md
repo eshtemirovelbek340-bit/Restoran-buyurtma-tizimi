@@ -18,6 +18,14 @@ Taomix — mijoz, ofitsiant, oshpaz va menejer rollari uchun responsive veb-ilov
 | **Oshpaz** (`oshpaz`) | Yo‘q | Ha | Ha | `new → cooking → ready` | Yo‘q | Yo‘q | Ha |
 | **Menejer** (`menejer`) | Yo‘q | Ha | Ha | Ruxsat etilgan navbatdagi holat | Ha | Ha | Ha |
 
+## Foydalanuvchi rollarini boshqarish
+
+- Menejer Boshqaruv panelidagi foydalanuvchilar ro‘yxatidan boshqa hisobning rolini tanlashi va saqlashi mumkin.
+- Berilishi mumkin bo‘lgan rollar: `mijoz`, `ofitsiant`, `oshpaz`, `menejer`.
+- Rolni `mijoz` qilish foydalanuvchidan xodim huquqlarini olishni anglatadi.
+- Menejer o‘z roli yoki boshqa o‘zgaruvchan atributlarini o‘zini boshqarish so‘roviga orqali o‘zgartira olmaydi; server ham `PATCH /api/users/:userId/role` so‘rovida foydalanuvchi IDini joriy sessiyadagi ID bilan solishtiradi.
+- Rollarni berish va olish faqat menejerga ochiq; mijoz, ofitsiant yoki oshpaz bu API va UI paneliga kira olmaydi.
+
 `O‘z hisobini himoyalash` barcha autentifikatsiyadan o‘tgan rollar uchun TOTP sozlash/o‘chirish, joriy qurilmadan chiqish va barcha qurilmalardan chiqishni anglatadi.
 
 ## Obyekt darajasidagi ruxsat (IDOR himoyasi)
