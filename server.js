@@ -26,6 +26,8 @@ const readUsers = () => JSON.parse(fs.readFileSync(USERS_FILE, 'utf8'));
 const writeUsers = users => fs.writeFileSync(USERS_FILE, JSON.stringify(users, null, 2), 'utf8');
 const cookieName = 'taomix_session';
 const oauthStateCookieName = 'taomix_oauth_state';
+const SESSION_IDLE_TIMEOUT_MS = 30 * 60 * 1000;
+const SESSION_ABSOLUTE_TIMEOUT_MS = 8 * 60 * 60 * 1000;
 const PASSWORD_HASH_COST = 12;
 const PASSWORD_MIN_LENGTH = 10;
 const commonPasswords = new Set([
@@ -42,6 +44,10 @@ function readCookie(req, name = cookieName) {
   return pair ? decodeURIComponent(pair.slice(name.length + 1)) : null;
 }
 
+function setSessionCookie(res, id, maxAge) {
+  res.setHeader('Set-Cookie', `${cookieName}=${encodeURIComponent(id)}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=${maxAge}`);
+}
+
 function clearOAuthStateCookie(res) {
   res.append('Set-Cookie', `${oauthStateCookieName}=; HttpOnly; Secure; SameSite=Lax; Path=/api/auth/google/callback; Max-Age=0`);
 }
@@ -51,19 +57,38 @@ function setSession(req, res, user) {
   if (previousId) sessions.delete(previousId);
 
   const id = crypto.randomBytes(32).toString('hex');
-  sessions.set(id, { userId: user.id, role: user.role, createdAt: Date.now() });
-  res.setHeader('Set-Cookie', `${cookieName}=${encodeURIComponent(id)}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=28800`);
+  const now = Date.now();
+  sessions.set(id, { userId: user.id, role: user.role, createdAt: now, lastActivityAt: now });
+  setSessionCookie(res, id, Math.ceil(SESSION_IDLE_TIMEOUT_MS / 1000));
 }
 
-function currentUser(req) {
+function currentUser(req, res) {
   const id = readCookie(req);
   const session = id && sessions.get(id);
   if (!session) return null;
-  return readUsers().find(u => u.id === session.userId) || null;
+
+  const now = Date.now();
+  if (now - session.lastActivityAt >= SESSION_IDLE_TIMEOUT_MS
+    || now - session.createdAt >= SESSION_ABSOLUTE_TIMEOUT_MS) {
+    sessions.delete(id);
+    setSessionCookie(res, '', 0);
+    return null;
+  }
+
+  const user = readUsers().find(u => u.id === session.userId) || null;
+  if (!user) {
+    sessions.delete(id);
+    setSessionCookie(res, '', 0);
+    return null;
+  }
+
+  session.lastActivityAt = now;
+  setSessionCookie(res, id, Math.ceil(SESSION_IDLE_TIMEOUT_MS / 1000));
+  return user;
 }
 
 function requireAuth(req, res, next) {
-  const user = currentUser(req);
+  const user = currentUser(req, res);
   if (!user) return res.status(401).json({ error: 'Avtorizatsiya talab qilinadi' });
   req.user = user;
   next();
@@ -175,7 +200,7 @@ app.get('/api/auth/me', requireAuth, (req, res) => {
 app.post('/api/auth/logout', (req, res) => {
   const id = readCookie(req);
   if (id) sessions.delete(id);
-  res.setHeader('Set-Cookie', `${cookieName}=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0`);
+  setSessionCookie(res, '', 0);
   res.json({ ok: true });
 });
 
